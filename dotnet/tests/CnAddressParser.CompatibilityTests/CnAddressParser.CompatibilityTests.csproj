@@ -4,6 +4,7 @@
     <TargetFrameworks>netcoreapp3.1;net6.0</TargetFrameworks>
     <LangVersion>12.0</LangVersion>
     <AssemblyName>CnAddressParser.Tests</AssemblyName>
+    <RestoreAdditionalProjectSources>$(MSBuildThisFileDirectory)../../artifacts/packages;$(RestoreAdditionalProjectSources)</RestoreAdditionalProjectSources>
     <IsPackable>false</IsPackable>
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
   </PropertyGroup>

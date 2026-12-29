@@ -76,7 +76,7 @@ dotnet add package CnAddressParser --version 0.2.1 --source /path/to/address-par
 
 ```bash
 project=tests/CnAddressParser.CompatibilityTests
-dotnet build "$project" -c Release --source artifacts/packages --source https://api.nuget.org/v3/index.json
+dotnet build "$project" -c Release
 for tfm in netcoreapp3.1 net6.0; do
   tests="$project/bin/Release/$tfm/CnAddressParser.Tests.dll"
   dotnet vstest "$tests" -- RunConfiguration.TreatNoTestsAsError=true
