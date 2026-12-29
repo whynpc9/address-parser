@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>离线解析中文收件地址、联系人、电话、邮编及行政区划代码。纯 C#，内置 CRF 模型和区划表。</Description>
+    <Authors>whynpc9</Authors>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <ParserData>../../../python/address_parser/data</ParserData>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(ParserData)/*.txt;$(ParserData)/lexicon.json;$(ParserData)/crf.json.gz"
+                      Link="Data/%(Filename)%(Extension)" LogicalName="CnAddressParser.Data.%(Filename)%(Extension)" />
+    <None Include="$(ParserData)/SOURCES.md" Link="Data/SOURCES.md" Pack="true" PackagePath="/" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="CnAddressParser.Tests" />
+  </ItemGroup>
+</Project>

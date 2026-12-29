@@ -1,0 +1,29 @@
+{
+  "name": "cn-address-parser",
+  "version": "0.2.0",
+  "description": "Offline Chinese delivery address parsing in the browser with WebAssembly",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/whynpc9/address-parser.git",
+    "directory": "wasm"
+  },
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "dotnet publish src -c Release",
+    "prepack": "npm run build",
+    "test": "npm run build && tsc -p tests && node --test tests/browser.test.js",
+    "test:parity": "node tests/parity.js"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Nullable>enable</Nullable>
+    <DistDir>$(MSBuildProjectDirectory)/../dist</DistDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../dotnet/src/CnAddressParser/CnAddressParser.csproj" />
+  </ItemGroup>
+
+  <!-- The SDK leaves old fingerprinted files in the publish directory. -->
+  <Target Name="ClearBrowserAssets" BeforeTargets="PrepareForPublish">
+    <RemoveDir Directories="$(PublishDir)wwwroot/_framework" />
+  </Target>
+
+  <Target Name="BuildBrowserPackage" AfterTargets="Publish">
+    <ItemGroup>
+      <RuntimeFiles Include="$(PublishDir)wwwroot/_framework/*.js;$(PublishDir)wwwroot/_framework/*.wasm" />
+      <PackageFiles Include="../js/*.js;../js/*.d.ts;../../python/address_parser/data/SOURCES.md" />
+      <RuntimePackDirectory Include="@(ResolvedRuntimePack->'%(PackageDirectory)')"
+                            Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+    </ItemGroup>
+    <Error Condition="'@(RuntimeFiles)' == ''" Text="Missing published WebAssembly runtime." />
+    <!-- Filenames include content hashes. Remove previous versions before packaging. -->
+    <RemoveDir Directories="$(DistDir)/_framework" />
+    <Copy SourceFiles="@(RuntimeFiles)" DestinationFolder="$(DistDir)/_framework" />
+    <Copy SourceFiles="@(PackageFiles)" DestinationFolder="$(DistDir)" />
+    <Copy SourceFiles="@(RuntimePackDirectory->'%(Identity)/LICENSE.TXT');@(RuntimePackDirectory->'%(Identity)/THIRD-PARTY-NOTICES.TXT')"
+          DestinationFolder="$(DistDir)/dotnet" />
+  </Target>
+</Project>

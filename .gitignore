@@ -9,3 +9,17 @@ dist/
 .datasets/
 *.so
 *.pyd
+
+# .NET
+[Bb]in/
+[Oo]bj/
+TestResults/
+artifacts/
+*.nupkg
+*.snupkg
+.vs/
+*.user
+
+# WebAssembly
+wasm/node_modules/
+wasm/*.tgz

@@ -3,6 +3,7 @@
 import re
 from collections.abc import Iterable, Iterator
 
+from ._resources import LEXICON
 from .backends import analyze
 from .model import COMPOUNDS, SURNAME_SET, TITLES
 from .regions import Region, resolve
@@ -15,74 +16,7 @@ _BOUNDARIES = SEPARATORS + MARKERS + "()"
 _MIDDLE_DOT = re.compile(r"(?<![㐀-鿿])[㐀-鿿]{1,8}[·•][㐀-鿿]{1,8}(?![㐀-鿿])")
 _RECEIPT = re.compile(r"\s*(?:\((?:收|先生|女士|小姐)\)|收(?=$|[\s,;]|" + NUMBER + "))")
 _ISOLATED = re.compile(r"(?:(?<![㐀-鿿])|(?<=[号栋室层座楼幢]))(?=([㐀-鿿*]{2,4})(?![㐀-鿿]))")
-_PLACE_END = (
-    "路",
-    "村",
-    "街",
-    "镇",
-    "乡",
-    "区",
-    "县",
-    "市",
-    "楼",
-    "室",
-    "号",
-    "栋",
-    "店",
-    "厂",
-    "校",
-    "园",
-    "门",
-    "车站",
-    "物流",
-    "单元",
-    "公司",
-    "商场",
-    "广场",
-    "大厦",
-    "物业",
-    "小卖部",
-    "中心",
-    "前台",
-    "驿站",
-    "医院",
-    "学校",
-    "大学",
-    "代收",
-    "收发室",
-    "快递",
-    "工作室",
-    "办公室",
-    "别墅",
-    "客栈",
-    "项目部",
-    "服务部",
-    "总经理",
-    "仓库",
-    "国际",
-    "公寓",
-    "收货",
-    "保安室",
-    "餐馆",
-    "餐厅",
-    "饭馆",
-    "酒店",
-    "超市",
-    "药房",
-    "生鲜",
-    "干果",
-    "牛肉面",
-    "房地产",
-    "集团",
-    "建材",
-    "汽修",
-    "五金",
-    "服饰",
-    "管理处",
-    "印象",
-    "物流园",
-    "办事处",
-)
+_PLACE_END = tuple(LEXICON["placeEndings"])
 _COUNTRY = re.compile(r"(?:中华人民共和国|中国大陆|中国)[\s,/-]*$")
 
 

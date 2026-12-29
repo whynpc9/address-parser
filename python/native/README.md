@@ -1,6 +1,6 @@
 # 中文地址解析的可选 CPU 扩展
 
-本扩展配合 `cn-address-parser` 0.2.0 使用。从仓库根目录安装两个包，模型和行政区划数据由主包提供。
+本扩展配合 `cn-address-parser` 0.2.0 使用。在仓库的 `python/` 目录安装两个包，模型和行政区划数据由主包提供。
 
 ```bash
 python3 -m pip install . ./native

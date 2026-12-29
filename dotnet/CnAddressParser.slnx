@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CnAddressParser/CnAddressParser.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/CnAddressParser.Cli/CnAddressParser.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CnAddressParser.Tests/CnAddressParser.Tests.csproj" />
+  </Folder>
+</Solution>

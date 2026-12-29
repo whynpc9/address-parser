@@ -3,12 +3,11 @@
 import re
 from collections import defaultdict
 from functools import cache
-from importlib.resources import files
 from typing import NamedTuple
 
+from ._resources import DATA, LEXICON
 from .text import ADDRESS, MARKERS, NAME, SEPARATORS
 
-DATA = files("address_parser") / "data"
 MUNICIPALITIES = {"北京市", "天津市", "上海市", "重庆市"}
 
 
@@ -53,24 +52,7 @@ _AUTONOMY = re.compile(
     r"东乡|保安|撒拉|裕固|达斡尔|纳西|水|锡伯|独龙|塔吉克|各)族?"
     r".*自治[区县州旗]$"
 )
-_SHORT = {
-    "鄂伦春自治旗": ("鄂伦春", "鄂伦春旗"),
-    "鄂温克族自治旗": ("鄂温克", "鄂温克旗"),
-    "东乡族自治县": ("东乡", "东乡县"),
-    "内蒙古自治区": ("内蒙古", "内蒙"),
-    "新疆维吾尔自治区": ("新疆",),
-    "广西壮族自治区": ("广西",),
-    "宁夏回族自治区": ("宁夏",),
-    "西藏自治区": ("西藏",),
-    "香港特别行政区": ("香港",),
-    "澳门特别行政区": ("澳门",),
-    "浦东新区": ("浦东", "浦东新"),
-    "滨海新区": ("滨海", "滨海新"),
-    "伊犁哈萨克自治州": ("伊犁", "伊犁州"),
-    "巴音郭楞蒙古自治州": ("巴音郭楞", "巴州"),
-    "博尔塔拉蒙古自治州": ("博尔塔拉", "博州"),
-    "克孜勒苏柯尔克孜自治州": ("克孜勒苏", "克州"),
-}
+_SHORT = {name: tuple(values) for name, values in LEXICON["aliases"].items()}
 
 
 def aliases(name: str) -> tuple[str, ...]:

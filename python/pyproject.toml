@@ -21,7 +21,7 @@ packages = ["address_parser"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-address_parser = ["data/*.txt", "data/*.json.gz", "data/*.md"]
+address_parser = ["data/*.txt", "data/*.json", "data/*.json.gz", "data/*.md"]
 
 [tool.ruff]
 line-length = 100

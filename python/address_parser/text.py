@@ -3,6 +3,8 @@
 import re
 from typing import NamedTuple
 
+from ._resources import LEXICON
+
 # Private-use characters keep offsets identical in the model and the display text.
 NAME, ADDRESS, TEL, ZIP, NUMBER, POSTCODE = (chr(0xE000 + i) for i in range(6))
 MARKERS = NAME + ADDRESS + TEL + ZIP + NUMBER + POSTCODE
@@ -13,14 +15,7 @@ _WIDTH = {i: i - 0xFEE0 for i in range(0xFF01, 0xFF5F)}
 _WIDTH.update({ord(c): None for c in "\u200b\u200c\u200d\ufeff\ufe0f" + MARKERS})
 _WIDTH.update(str.maketrans("　 －–—", "  ---"))
 # Only the model sees these replacements. Names and detail retain their script.
-_TRADITIONAL = str.maketrans(
-    "臺灣區縣鄉鎮門號樓棟單層鄰巷裡華萬東廣龍劉陳張趙黃楊葉許蘇鄭吳馮謝羅鄧鄒蕭鄺"
-    "園義內橋莊樹峽鶯蘆貢雙烏壢龜觀復霧岡勢豐後棲關廟將軍學營鹽鳳鳥頭彌蓮瑪愛"
-    "島離龍風順聖濟別豐長樂慶雲貴寧陝蘭濱漢賽紹濰蘇濟無錫瀋遼寧陽運圍",
-    "台湾区县乡镇门号楼栋单层邻巷里华万东广龙刘陈张赵黄杨叶许苏郑吴冯谢罗邓邹萧邝"
-    "园义内桥庄树峡莺芦贡双乌坜龟观复雾冈势丰后栖关庙将军学营盐凤鸟头弥莲玛爱"
-    "岛离龙风顺圣济别丰长乐庆云贵宁陕兰滨汉赛绍潍苏济无锡沈辽宁阳运围",
-)
+_TRADITIONAL = str.maketrans(LEXICON["traditional"], LEXICON["simplified"])
 _LABELS = re.compile(
     r"[【\[]?(?:"
     r"(?P<address>(?:收货人?|收件人?|寄件人?|收件人所在|寄送|邮寄|配送|送货|送达|取件|"

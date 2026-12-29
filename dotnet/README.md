@@ -1,0 +1,85 @@
+# CnAddressParser
+
+纯 C# 的中文收件地址解析库，支持 **.NET 8 和 .NET 10**。字符级 CRF 模型、行政区划表和词表内嵌在程序集中，无第三方运行时依赖。解析只用 CPU，无需安装 Python、原生扩展或模型服务。
+
+## 使用
+
+引用 `CnAddressParser` 后即可解析。首次调用会加载内嵌数据，后续调用共享只读索引和权重，支持并发。
+
+```csharp
+using CnAddressParser;
+
+AddressResult result = AddressParser.Parse(
+    "王小明13800138000广东深圳南山区粤海街道科苑路15号A栋302室");
+
+Console.WriteLine($"{result.Province} {result.City} {result.District} {result.AdCode}");
+// 广东省 深圳市 南山区 440305
+Console.WriteLine($"{result.Detail} {result.Name} {result.Mobile}");
+// 粤海街道科苑路15号A栋302室 王小明 13800138000
+
+foreach (var item in AddressParser.ParseMany(File.ReadLines("addresses.txt")))
+    Console.WriteLine($"{item.City} {item.District} {item.Detail}");
+```
+
+`Parse` 接受单条文本或一份多行表单。`ParseMany` 按输入顺序惰性返回结果，空行也对应一条结果。传入 `null` 会抛出 `ArgumentNullException`。九个字段均为字符串，缺失值为空字符串，号码和代码保留前导零。
+
+| C# 属性 | JSON 字段 | 说明 |
+| --- | --- | --- |
+| `Province` | `province` | 省、自治区、直辖市或特别行政区 |
+| `City` | `city` | 市、地区、盟或自治州。直辖市与省同名 |
+| `District` | `district` | 区县、旗、县级市或配送功能区 |
+| `Detail` | `detail` | 乡镇、街道、门牌、楼栋和房号等 |
+| `Name` | `name` | 一位联系人，保留常见称谓 |
+| `Mobile` | `mobile` | 手机号码，可含掩码 |
+| `Landline` | `landline` | 带区号和可选分机的座机 |
+| `Postcode` | `postcode` | 六位邮编 |
+| `AdCode` | `adcode` | 可唯一定位的最深一级区划代码 |
+
+“朝阳区建国路1号”只能确定区名，省、市和代码留空。“朝阳区望京街道”能根据街道补出北京市。配送功能区和补充地名不分配代码。繁体输入只做常用字映射，姓名和详细地址尽量保留原字形。请先把多笔订单拆成独立记录，解析结果不能用于验证地址存在或号码有效。
+
+## 从源码构建
+
+以下命令在仓库的 `dotnet/` 目录执行。开发使用 .NET 10 SDK，运行双框架测试还需 .NET 8 运行时。首次还原构建和测试工具需要可用的 NuGet 源或本地缓存。
+
+```bash
+dotnet build -c Release
+dotnet test -c Release
+DOTNET_EnableHWIntrinsic=0 dotnet test -c Release --no-build
+dotnet pack src/CnAddressParser -c Release -o artifacts/packages
+```
+
+本地应用可以直接添加项目引用，或从上一步生成的目录安装 NuGet 包。将下面的路径换成本地仓库的绝对路径，在应用项目目录任选一条运行。
+
+```bash
+dotnet add reference /path/to/address-parser/dotnet/src/CnAddressParser/CnAddressParser.csproj
+dotnet add package CnAddressParser --version 0.2.0 --source /path/to/address-parser/dotnet/artifacts/packages
+```
+
+## 命令行和 NativeAOT
+
+示例程序面向 .NET 10，每个地址参数输出一行 JSON。省略地址时逐行读取标准输入，`--multiline` 将全部标准输入合并成一条记录，`--zh` 切换到中文字段名。`--show-backend` 输出 `managed`。
+
+```bash
+dotnet run -c Release --project samples/CnAddressParser.Cli -- --zh '李娜 13800138000 深圳市南山区科苑路8号'
+dotnet run -c Release --no-build --project samples/CnAddressParser.Cli < addresses.txt > results.jsonl
+
+dotnet run -c Release --no-build --project samples/CnAddressParser.Cli -- --multiline --zh <<'END'
+收件人：欧阳小雨
+联系电话：+86 138-0013-8000
+所在地区：浙江省 / 杭州市 / 西湖区
+详细地址：文三路90号
+END
+```
+
+安装目标平台的 NativeAOT 编译工具后，可以发布独立可执行文件。以下为 Linux x64 示例，部署时只需复制 `artifacts/linux-x64/cn-address`，目标机器无需安装 .NET 运行时。
+
+```bash
+dotnet publish samples/CnAddressParser.Cli -c Release -r linux-x64 -p:PublishAot=true -o artifacts/linux-x64
+./artifacts/linux-x64/cn-address --zh '上海浦东新区世纪大道100号 张三 13800138000'
+```
+
+## 实现与数据
+
+解析器先识别字段标签、号码和邮编，再查找完整地名与简称。CRF 使用八个标签，托管的 `Vector256<int>` 并行累加特征并执行 Viterbi 解码。每步扣除所有路径共有的基准分，同分保留最早的候选。最后结合行政隶属关系、乡镇线索和联系人边界输出结果。
+
+构建时从仓库的 `python/address_parser/data/` 读取共用资源，无需执行 Python。更新词表、区划或重新训练后，请重新构建并在仓库根目录运行 `python3 -S tools/check_parity.py`。数据和模型出处见包中的 `SOURCES.md` 及[仓库说明](https://github.com/whynpc9/address-parser/blob/main/python/address_parser/data/SOURCES.md)。

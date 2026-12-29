@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中文收件地址解析</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; color: #222b32; background: #f6f6f3; font: 16px/1.6 system-ui, sans-serif }
+  main { max-width: 760px; margin: auto; padding: 6vh 20px }
+  h1 { font-size: clamp(24px, 5vw, 32px); margin: 0 }
+  h1::before { content: "AP"; display: inline-block; background: #b64a09; color: white; padding: .28em .5em; border-radius: 10px; margin-right: 14px; vertical-align: middle; font-size: 60% }
+  p, dt, label { color: #53606a; font-size: .92rem }
+  form, article { background: white; border: 1px solid #dcdedb; border-radius: 14px; padding: 20px }
+  textarea, button { font: inherit; color: inherit }
+  textarea { width: 100%; resize: vertical; border: 1px solid #acb5bb; border-radius: 8px; padding: 12px; margin: 8px 0 12px }
+  textarea:focus-visible { outline-color: #b64a09 }
+  footer { display: flex; gap: 12px; align-items: center; flex-wrap: wrap }
+  button { cursor: pointer; border: none; background: #b64a09; color: white; padding: 8px 18px; border-radius: 8px }
+  button:disabled { opacity: .6 }
+  #sample { margin-left: auto; background: transparent; color: #974107; padding: 8px }
+  input { accent-color: #b64a09 }
+  article { margin-bottom: 14px }
+  dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px }
+  dd { margin: 0; overflow-wrap: anywhere; font-weight: 500 }
+  .detail { grid-column: 1 / -1; border-block: 1px solid #ebece9; padding-block: 10px }
+</style>
+<main>
+  <h1>中文收件地址解析</h1>
+  <p>WebAssembly 在浏览器中本地解析，收件信息不会上传。</p>
+  <form>
+    <label for="input">收件信息</label>
+    <textarea id="input" rows="4" spellcheck="false" autocomplete="off" required>王小明13800138000广东深圳南山区粤海街道科苑路15号A栋302室</textarea>
+    <footer>
+      <label><input type="checkbox" id="batch"> 每行一条</label>
+      <button type="button" id="sample">填入示例</button>
+      <button type="submit">解析地址</button>
+    </footer>
+  </form>
+  <p role="status">默认将多行表单作为一条记录。</p>
+  <section aria-label="解析结果"></section>
+</main>
+<script type="module">
+  import { createParserWorker } from "../dist/index.js";
+
+  const input = document.querySelector("#input");
+  const batch = document.querySelector("#batch");
+  const form = document.querySelector("form");
+  const status = document.querySelector('[role="status"]');
+  const output = document.querySelector("section");
+  const labels = {
+    province: "省", city: "市", district: "区县", adcode: "行政区划代码",
+    detail: "详细地址", name: "联系人", mobile: "手机", landline: "座机", postcode: "邮编",
+  };
+  let worker;
+
+  document.querySelector("#sample").onclick = () => {
+    input.value = input.defaultValue + (batch.checked ? "\n上海浦东新区世纪大道100号 张三 13800138000" : "");
+    input.focus();
+  };
+
+  function render(result) {
+    const card = document.createElement("article");
+    const fields = document.createElement("dl");
+    for (const [key, label] of Object.entries(labels)) {
+      const field = document.createElement("div");
+      field.className = key;
+      const title = document.createElement("dt");
+      title.textContent = label;
+      const value = document.createElement("dd");
+      value.textContent = result[key] || "—";
+      field.append(title, value);
+      fields.append(field);
+    }
+    card.append(fields);
+    return card;
+  }
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    output.replaceChildren();
+    status.textContent = "正在解析…";
+    for (const control of form.elements) control.disabled = true;
+    try {
+      worker ??= createParserWorker();
+      const results = batch.checked
+        ? await worker.parseMany(input.value.split("\n"))
+        : [await worker.parse(input.value)];
+      output.replaceChildren(...results.map(render));
+      status.textContent = `已解析 ${results.length} 条记录`;
+    } catch (error) {
+      worker?.terminate();
+      worker = undefined;
+      status.textContent = "解析失败，请检查静态资源是否完整。" + error.message;
+    } finally {
+      for (const control of form.elements) control.disabled = false;
+    }
+  };
+</script>
+</html>
