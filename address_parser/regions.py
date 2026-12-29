@@ -167,12 +167,13 @@ def resolve(text: str, tags: str, hits: dict[int, list[Hit]]) -> Region:
     def visit(hit, start, base, depth):
         nonlocal best, winners
         i, end, area, full = hit
+        level = area.level
         votes = tags[i:end]
-        supported = votes.count(area.level) * 2 >= len(votes)
+        supported = votes.count(level) * 2 >= len(votes)
         j = _GAP.match(text, end).end()
-        town = area.level == "D" and text.startswith(_towns().get(area.code, ()), j)
+        town = level == "D" and text.startswith(_towns().get(area.code, ()), j)
         score = base + (7 if full else 3) + 3 * supported + 9 * town
-        if not full and (area.level == "P" or area.code.endswith("0100")):
+        if not full and (level == "P" or area.code.endswith("0100")):
             score += 2
         if depth == 0:
             # A name such as 张朝阳 may contain an unrelated city alias.
@@ -195,7 +196,7 @@ def resolve(text: str, tags: str, hits: dict[int, list[Hit]]) -> Region:
             # it cannot reliably distinguish homonyms such as 朝阳(市/区/县).
             if (
                 not full
-                and area.level != "P"
+                and level != "P"
                 and not town
                 and strong
                 and depth == 0
@@ -208,7 +209,7 @@ def resolve(text: str, tags: str, hits: dict[int, list[Hit]]) -> Region:
             elif rank == best:
                 winners.append(hit)
 
-        if area.level == "D" or depth >= 3:
+        if level == "D" or depth >= 3:
             return
         for child in hits.get(j, ()):
             # 青岛市南京路 starts with 青岛市, while 青岛市南区 has an explicit 市南区.
@@ -216,7 +217,7 @@ def resolve(text: str, tags: str, hits: dict[int, list[Hit]]) -> Region:
                 continue
             duplicate = (
                 child.area == area
-                and area.level == "P"
+                and level == "P"
                 and (
                     child.full
                     or j > end
@@ -231,18 +232,19 @@ def resolve(text: str, tags: str, hits: dict[int, list[Hit]]) -> Region:
             visit(hit, hit.start, 0, 0)
     if not winners:
         return Region(Area(""), 0, 0)
-    common = Area(
-        *(
-            values[0] if len(set(values)) == 1 else ""
-            for values in zip(*(hit.area for hit in winners))
-        )
-    )
+    common = winners[0].area
     start, end = -best[1], best[2]
-    if len({hit.area.name for hit in winners}) > 1 and not any(
-        hit.area.name == common.name for hit in winners
-    ):
-        # If even the canonical name is ambiguous, retain the original in detail.
-        end = winners[0].start
+    if len(winners) > 1:
+        common = Area(
+            *(
+                values[0] if len(set(values)) == 1 else ""
+                for values in zip(*(hit.area for hit in winners))
+            )
+        )
+        names = {hit.area.name for hit in winners}
+        if len(names) > 1 and common.name not in names:
+            # If even the canonical name is ambiguous, retain the original in detail.
+            end = winners[0].start
     if common.city and not common.district:
         zone = _ZONE.match(text, _GAP.match(text, end).end())
         if zone:

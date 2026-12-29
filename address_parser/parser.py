@@ -3,14 +3,14 @@
 import re
 from collections.abc import Iterable, Iterator
 
-from .model import COMPOUNDS, SURNAME_SET, predict
-from .regions import Region, matches, resolve
+from .backends import analyze
+from .model import COMPOUNDS, SURNAME_SET, TITLES
+from .regions import Region, resolve
 from .text import ADDRESS, MARKERS, NAME, NUMBER, SEPARATORS, TEL, TRIM, prepare
 
 _PERSON = re.compile(r"[㐀-鿿A-Za-z·•*]{1,24}")
 _LATIN_NAME = re.compile(r"[A-Za-z]{1,32}(?:[ .'-][A-Za-z]{1,32}){0,3}")
 _SPACED_NAME = re.compile(r"[㐀-鿿] [㐀-鿿]{1,2}(?![㐀-鿿])")
-_TITLE = ("先生", "女士", "小姐", "经理", "师傅", "老师", "同学", "阿姨")
 _BOUNDARIES = SEPARATORS + MARKERS + "()"
 _MIDDLE_DOT = re.compile(r"(?<![㐀-鿿])[㐀-鿿]{1,8}[·•][㐀-鿿]{1,8}(?![㐀-鿿])")
 _RECEIPT = re.compile(r"\s*(?:\((?:收|先生|女士|小姐)\)|收(?=$|[\s,;]|" + NUMBER + "))")
@@ -116,7 +116,7 @@ def _person(text: str, tags: str, region: Region) -> tuple[int, int]:
             continue
         if value.startswith(("管委", "管理")) or value in ("中国", "中国大陆"):
             continue
-        title = value.endswith(_TITLE)
+        title = value.endswith(TITLES)
         if len(value) > 4 and "·" not in value and not title:
             continue
         signed = bool(_RECEIPT.match(text, end))
@@ -168,8 +168,7 @@ def parse(text: str) -> dict[str, str]:
             raw=record.raw[:pos] + ADDRESS + record.raw[pos + 1 :],
             text=record.text[:pos] + ADDRESS + record.text[pos + 1 :],
         )
-    hits = matches(record.text)
-    tags = predict(record.text, hits)
+    hits, tags = analyze(record.text)
     region = resolve(record.text, tags, hits)
     country = _COUNTRY.search(record.raw, 0, region.start)
     if country:

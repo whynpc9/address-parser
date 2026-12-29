@@ -46,9 +46,43 @@ python3 dist/address-parser.pyz --multiline --zh <<'END'
 END
 ```
 
+## x86 和 ARM 可选加速
+
+默认安装只需 Python 标准库。在批量解析或常驻服务中，可以额外安装 C++ 扩展。扩展负责地名候选查找、字符特征生成、权重累加和 Viterbi 解码。模型权重、区划表、`parse` 和 `parse_many` 接口都与纯 Python 版共用。
+
+在项目根目录运行以下命令。源码构建需要 CPython 3.10+、Python 开发头文件和支持 C++17 的编译器。
+
+```bash
+python3 -m pip install . ./native
+python3 -m address_parser --show-backend
+python3 -m address_parser --zh '张三 13800138000 上海浦东新区世纪大道100号'
+```
+
+离线安装时，把主包和与当前操作系统、CPU 架构、CPython 版本匹配的扩展 wheel 放到同一个目录，再执行以下命令。使用预编译包时不需要安装编译器或 pybind11。
+
+```bash
+python3 -m pip install --no-index --only-binary=:all: --find-links=dist \
+  cn-address-parser==0.2.0 cn-address-parser-native==0.2.0
+```
+
+| 后端 | 自动选择条件 |
+| --- | --- |
+| `avx2` | 使用 GCC 或 Clang 构建的 x86 扩展，且 CPU 和操作系统支持 AVX2 |
+| `neon` | ARM 扩展的编译目标支持 NEON，已在 Apple M4 上实测 |
+| `generic` | 已安装兼容的扩展，专用指令集路径不可用 |
+| `python` | 没有安装兼容扩展，或在禁用站点包的环境运行单文件版 |
+
+可调用 `address_parser.get_backend()` 查询当前后端，`address_parser.available_backends()` 列出本机可用后端。默认值为 `auto`，也可以在启动进程前设置 `CN_ADDRESS_BACKEND` 固定后端。指定不可用的后端会明确报错。超出当前模型安全整数范围的长输入自动交给 Python 完整解析。详见[原生扩展说明](native/README.md)。
+
+```bash
+CN_ADDRESS_BACKEND=python python3 -m address_parser --show-backend
+python3 -m unittest discover -v
+python3 -m training.benchmark --compare --regions --count 10707
+```
+
 ## Python 接口
 
-可以从源码目录直接导入，也可以用 `python3 -m pip install .` 安装。离线环境可从构建好的 wheel 安装，命令为 `python3 -m pip install --no-index dist/cn_address_parser-0.1.0-py3-none-any.whl`。安装后提供 `cn-address` 命令。
+可以从源码目录直接导入，也可以用 `python3 -m pip install .` 安装。离线环境可从构建好的 wheel 安装，命令为 `python3 -m pip install --no-index dist/cn_address_parser-0.2.0-py3-none-any.whl`。安装后提供 `cn-address` 命令。
 
 ```python
 from address_parser import parse, parse_many
@@ -118,7 +152,7 @@ python3 -m training.train --device cuda
 python3 -m training.package
 ```
 
-训练也支持 `--device cpu`，用 `--output /path/to/crf.json.gz` 可以另存实验权重。使用 `--synthetic-only` 可跳过 Hugging Face 训练数据，仅用内置词表生成样本。要从源码生成 wheel，可以安装 `build` 后运行 `python3 -m build --wheel`。
+训练也支持 `--device cpu`，用 `--output /path/to/crf.json.gz` 可以另存实验权重。使用 `--synthetic-only` 可跳过 Hugging Face 训练数据，仅用内置词表生成样本。安装 `build` 后，运行 `python3 -m build --wheel` 构建主包，运行 `python3 -m build --wheel native --outdir dist` 单独构建本机的加速包。
 
 ### 测试口径与结果
 
@@ -134,6 +168,19 @@ python3 -m training.package
 
 这些是模板和合成数据上的开发评测。区划和联系人评测的错误分析用于改进规则，评测样本未用于拟合 CRF。PII Bench ZH 只取恰好各含一个姓名、一个电话和一个地址的样本，未提供的上级区划不计分。CheezOne 的输入由测试标注重组，未直接解析原始信件。结果不能当作真实订单准确率。
 
-本地回归还逐一检查 3,569 条规范区划路径与门牌拼接后的输出，验证解码结果及禁用第三方包的单文件运行方式。性能脚本在同一进程循环解析 8 种示例，计时不含解释器启动、导入、文件读写和 JSON 序列化。
+本地回归还逐一检查 3,569 条规范区划路径、无第三方包的单文件运行方式和解码结果。安装扩展后，额外比较各可用后端的地名候选、标签、同分决策与超长记录回退。
 
-在本机 Intel Core i9-14900KF 上，使用 Python 3.11.5、隐藏 GPU、绑定单个逻辑核并禁用第三方包，10,000 次热调用中位耗时 0.394 毫秒，P95 为 0.504 毫秒，吞吐约 2,577 条/秒。首次调用含加载权重和区划表约 15.7 毫秒。实际性能受硬件、输入长度和系统负载影响。
+### CPU 性能
+
+使用 `python3 -m training.benchmark --compare --regions --count 10707`，按 3,569 条区划路径生成带姓名、手机、门牌的合成地址，每轮遍历三次。每个后端在独立进程中运行，表中各项取五轮中位数。热调用按完整的 `parse()` 计时，不含导入、磁盘读写或 JSON 序列化。首次调用包含后端选择、加载模型和构建索引。
+
+| 测试环境 | 后端 | 首次调用 | 热调用 P50 | 热调用 P95 | 条/秒 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| i9-14900KF · Linux x86-64 | Python | 16.33 ms | 0.325 ms | 0.465 ms | 2,877 |
+| 同上 | 通用 C++ | 24.00 ms | 0.067 ms | 0.106 ms | 13,399 |
+| 同上 | AVX2 | 23.92 ms | 0.067 ms | 0.109 ms | 13,620 |
+| Mac mini M4 · macOS ARM64 | Python | 9.39 ms | 0.174 ms | 0.232 ms | 5,494 |
+| 同上 | 通用 C++ | 14.15 ms | 0.038 ms | 0.048 ms | 25,520 |
+| 同上 | NEON | 14.10 ms | 0.038 ms | 0.048 ms | 25,389 |
+
+两台机器均为单进程、单线程。x86 使用 CPython 3.11.5，绑定一个逻辑核。M4 使用原生 ARM64 的 CPython 3.11.15。提速主要来自原生匹配、特征提取与解码。专用指令集与通用 C++ 的端到端差异很小，未见稳定额外提升。首次加载有额外开销，批量解析时应复用进程。性能会受输入长度、系统负载和编译器影响。

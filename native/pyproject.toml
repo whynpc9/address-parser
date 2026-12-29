@@ -1,0 +1,11 @@
+[build-system]
+requires = ["setuptools>=77", "pybind11>=3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cn-address-parser-native"
+version = "0.2.0"
+description = "Optional x86 and ARM acceleration for cn-address-parser"
+readme = "README.md"
+license-files = ["LICENSE.pybind11"]
+requires-python = ">=3.10"

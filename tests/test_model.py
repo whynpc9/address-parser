@@ -59,6 +59,6 @@ class ModelTest(unittest.TestCase):
                 check=True,
                 cwd=tmp,
                 capture_output=True,
-                env={**os.environ, "CUDA_VISIBLE_DEVICES": ""},
+                env={**os.environ, "CUDA_VISIBLE_DEVICES": "", "CN_ADDRESS_BACKEND": "auto"},
             )
             self.assertEqual(json.loads(run.stdout), parse(text))

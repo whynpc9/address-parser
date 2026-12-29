@@ -45,6 +45,7 @@ COMPOUNDS = (
     "西门",
 )
 SURNAME_SET = frozenset(SURNAMES)
+TITLES = ("先生", "女士", "小姐", "师傅", "老师", "经理", "同学", "阿姨")
 _UNITS = frozenset(
     "路街道弄巷村镇乡里号栋室层楼单元幢座铺排组院门房园店苑厦站厂校馆仓场庭湾坊区市省县旗盟州桥寨港队"
 )
@@ -91,7 +92,7 @@ def features(text: str, hits: dict[int, list[Hit]]) -> list[list[str]]:
             row.append("compound")
         if chars[i] in SURNAME_SET:
             row.append("family")
-        if chars[i : i + 2] in ("先生", "女士", "小姐", "师傅", "老师", "经理", "同学", "阿姨"):
+        if chars[i : i + 2] in TITLES:
             row.append("title")
         rows.append(row)
     # Look ahead to the next field boundary, not just the next character. This

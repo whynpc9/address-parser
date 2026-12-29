@@ -1,3 +1,5 @@
 include assets/icon.svg
 recursive-include training *.py
 recursive-include tests *.py
+include native/setup.py native/pyproject.toml native/*.cpp native/*.h
+include native/README.md native/LICENSE.pybind11
