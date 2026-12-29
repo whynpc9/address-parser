@@ -5,7 +5,11 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>离线解析中文收件地址、联系人、电话、邮编及行政区划代码。纯 C#，内置 CRF 模型和区划表。</Description>
     <Authors>whynpc9</Authors>
+    <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
+    <PackageTags>chinese;address;parser;中文地址;地址解析;CRF;NativeAOT</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <ParserData>../../../python/address_parser/data</ParserData>
   </PropertyGroup>
   <ItemGroup>

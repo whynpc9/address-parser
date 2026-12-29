@@ -7,7 +7,7 @@
 | 实现 | 运行环境 | 接口与部署 |
 | --- | --- | --- |
 | [Python](python/README.md) | Python 3.10+，标准库即可 | `parse`、`parse_many`，支持 wheel、单文件 pyz 和可选的 [C++ 加速扩展](python/native/README.md) |
-| [.NET](dotnet/README.md) | .NET 8 或 .NET 10 | `AddressParser.Parse`、`AddressParser.ParseMany`，纯 C#，支持 NuGet 和 NativeAOT |
+| [.NET](dotnet/README.md) | .NET 8 或 .NET 10 | `AddressParser.Parse`、`AddressParser.ParseMany`，纯 C#，支持 [NuGet](https://www.nuget.org/packages/CnAddressParser) 和 NativeAOT |
 | [WebAssembly](wasm/README.md) | 支持 WebAssembly 和 ES 模块的浏览器 | `init`、`parse`、`parseMany`，提供 TypeScript 声明、Web Worker 和 npm 包 |
 
 ## 快速开始

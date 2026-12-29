@@ -4,6 +4,12 @@
 
 ## 使用
 
+在应用的项目目录中安装 [NuGet 包](https://www.nuget.org/packages/CnAddressParser)。
+
+```bash
+dotnet add package CnAddressParser
+```
+
 引用 `CnAddressParser` 后即可解析。首次调用会加载内嵌数据，后续调用共享只读索引和权重，支持并发。
 
 ```csharp
