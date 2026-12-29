@@ -1,0 +1,3 @@
+include assets/icon.svg
+recursive-include training *.py
+recursive-include tests *.py
