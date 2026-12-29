@@ -32,7 +32,8 @@ internal sealed class CrfModel
         {
             if (values.Length != Scores.Count)
                 throw new InvalidDataException("CRF 权重维度错误");
-            return Vector256.Create<int>(values);
+            return Vector256.Create(values[0], values[1], values[2], values[3],
+                values[4], values[5], values[6], values[7]);
         }
 
         Scores Get(string key) => weights.Emissions.TryGetValue(key, out var row) ? Vector(row) : Scores.Zero;
@@ -89,7 +90,7 @@ internal sealed class CrfModel
         if (Tokens.Markers.Contains(c)) return c;
         if (Tokens.Separators.Contains(c)) return 's';
         if (CharUnicodeInfo.GetDigitValue(c) >= 0) return 'd';
-        if (char.IsAsciiLetter(c)) return 'a';
+        if (c is >= 'a' and <= 'z' or >= 'A' and <= 'Z') return 'a';
         if (ParserData.Words.Units.Contains(c)) return 'u';
         if (ParserData.Words.Surnames.Contains(c)) return 'f';
         return c is >= '㐀' and <= '鿿' ? 'h' : 'x';

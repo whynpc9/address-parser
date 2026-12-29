@@ -7,30 +7,58 @@ public static partial class AddressParser
 {
     private const string TrimChars = Tokens.Separators + "—_~!?…";
 
-    [GeneratedRegex(@"(?:中华人民共和国|中国大陆|中国)[\s,/-]*$")]
+    private const string CountryPattern = @"(?:中华人民共和国|中国大陆|中国)[\s,/-]*$";
+    private const string MarkersPattern = "[" + Tokens.Markers + "]+";
+    private const string EmptyParenthesesPattern = @"\([\s,;]*\)";
+    private const string RepeatedSeparatorsPattern = @"[,;][\s,;]*[,;]";
+    private const string WhitespacePattern = @"\s+";
+    private const string HanSpacePattern = @"(?<=[㐀-鿿]) (?=[㐀-鿿])";
+
+#if !NET8_0_OR_GREATER
+    private static readonly Regex s_country = new(CountryPattern);
+    private static Regex Country() => s_country;
+
+    private static readonly Regex s_markers = new(MarkersPattern);
+    private static Regex Markers() => s_markers;
+
+    private static readonly Regex s_emptyParentheses = new(EmptyParenthesesPattern);
+    private static Regex EmptyParentheses() => s_emptyParentheses;
+
+    private static readonly Regex s_repeatedSeparators = new(RepeatedSeparatorsPattern);
+    private static Regex RepeatedSeparators() => s_repeatedSeparators;
+
+    private static readonly Regex s_whitespace = new(WhitespacePattern);
+    private static Regex Whitespace() => s_whitespace;
+
+    private static readonly Regex s_hanSpace = new(HanSpacePattern);
+    private static Regex HanSpace() => s_hanSpace;
+#else
+    [GeneratedRegex(CountryPattern)]
     private static partial Regex Country();
 
-    [GeneratedRegex("[" + Tokens.Markers + "]+")]
+    [GeneratedRegex(MarkersPattern)]
     private static partial Regex Markers();
 
-    [GeneratedRegex(@"\([\s,;]*\)")]
+    [GeneratedRegex(EmptyParenthesesPattern)]
     private static partial Regex EmptyParentheses();
 
-    [GeneratedRegex(@"[,;][\s,;]*[,;]")]
+    [GeneratedRegex(RepeatedSeparatorsPattern)]
     private static partial Regex RepeatedSeparators();
 
-    [GeneratedRegex(@"\s+")]
+    [GeneratedRegex(WhitespacePattern)]
     private static partial Regex Whitespace();
 
-    [GeneratedRegex(@"(?<=[㐀-鿿]) (?=[㐀-鿿])")]
+    [GeneratedRegex(HanSpacePattern)]
     private static partial Regex HanSpace();
+#endif
 
     /// <summary>从一条文本或多行表单提取收件信息。</summary>
     /// <param name="text">一位收件人的姓名、地址和联系方式，顺序不限。</param>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> 为 null。</exception>
     public static AddressResult Parse(string text)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        if (text is null)
+            throw new ArgumentNullException(nameof(text));
         var input = TextNormalizer.Prepare(text);
         if (input.Text.Length == 0)
             return new AddressResult();
@@ -44,10 +72,10 @@ public static partial class AddressParser
 
         var (start, end) = ContactResolver.Find(input.Text, tags, region);
         string name = input.Raw[input.RawOffset(start)..input.RawOffset(end)];
-        if (ContactResolver.IsSpacedName(name))
+        if (ContactResolver.IsSpacedName(name, 0, name.Length))
             name = name.Replace(" ", "");
         if (name.Length > 0)
-            end += ContactResolver.ReceiptLength(input.Text.AsSpan(end));
+            end += ContactResolver.ReceiptLength(input.Text, end);
 
         // Mask the selected spans in the original script. Spaces prevent tokens
         // on opposite sides of a removed field from being accidentally joined.
@@ -70,7 +98,8 @@ public static partial class AddressParser
     /// <exception cref="ArgumentNullException"><paramref name="records"/> 或其中一条记录为 null。</exception>
     public static IEnumerable<AddressResult> ParseMany(IEnumerable<string> records)
     {
-        ArgumentNullException.ThrowIfNull(records);
+        if (records is null)
+            throw new ArgumentNullException(nameof(records));
         return records.Select(Parse);
     }
 }

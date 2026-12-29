@@ -6,19 +6,39 @@ internal readonly record struct Region(Area Area, int Start, int End);
 
 internal static partial class RegionResolver
 {
-    [GeneratedRegex(@"^(?:[东西南北中一二三四五六七八九十0-9]?(?:大道|大街|路|街|巷|胡同|弄)|" +
+    private const string RoadPattern =
+        @"\G(?:[东西南北中一二三四五六七八九十0-9]?(?:大道|大街|路|街|巷|胡同|弄)|" +
         @"镇|乡|村|社区|小区|花园|大学|学院|小学|中学|医院|大厦|广场|机场|公园|大桥|" +
-        @"(?:理工|交通|科技|财经|工业|电子科技|师范|农业|邮电|外国语)大学)")]
+        @"(?:理工|交通|科技|财经|工业|电子科技|师范|农业|邮电|外国语)大学)";
+    private const string GapPattern = @"\G[\s,/\\;:|、-]*(?:(?:市辖区|省直辖县级行政区划|自治区直辖县级行政区划)[\s,/-]*)?";
+    private const string AddressBodyPattern = @"\G[一-鿿]{2,10}(?:路|街|村|镇|乡|大道|花园|小区|大厦|园区|[0-9]+号)";
+    private const string DeliveryZonePattern = @"\G(?:高新区|经开区|高新技术(?:产业)?开发区|经济(?:技术)?开发区|工业园区)";
+
+#if !NET8_0_OR_GREATER
+    private static readonly Regex s_road = new(RoadPattern);
+    private static Regex Road() => s_road;
+
+    private static readonly Regex s_gap = new(GapPattern);
+    private static Regex Gap() => s_gap;
+
+    private static readonly Regex s_addressBody = new(AddressBodyPattern);
+    private static Regex AddressBody() => s_addressBody;
+
+    private static readonly Regex s_deliveryZone = new(DeliveryZonePattern);
+    private static Regex DeliveryZone() => s_deliveryZone;
+#else
+    [GeneratedRegex(RoadPattern)]
     private static partial Regex Road();
 
-    [GeneratedRegex(@"\G[\s,/\\;:|、-]*(?:(?:市辖区|省直辖县级行政区划|自治区直辖县级行政区划)[\s,/-]*)?")]
+    [GeneratedRegex(GapPattern)]
     private static partial Regex Gap();
 
-    [GeneratedRegex(@"^[一-鿿]{2,10}(?:路|街|村|镇|乡|大道|花园|小区|大厦|园区|[0-9]+号)")]
+    [GeneratedRegex(AddressBodyPattern)]
     private static partial Regex AddressBody();
 
-    [GeneratedRegex(@"\G(?:高新区|经开区|高新技术(?:产业)?开发区|经济(?:技术)?开发区|工业园区)")]
+    [GeneratedRegex(DeliveryZonePattern)]
     private static partial Regex DeliveryZone();
+#endif
 
     private static bool Related(Area parent, Area child) =>
         parent.Province == child.Province && (parent.Level == 'P'
@@ -56,10 +76,10 @@ internal static partial class RegionResolver
 
             bool boundary = i == 0 || Tokens.Separators.Contains(text[i - 1]) ||
                 text[i - 1] == Tokens.Address || tags[i - 1] == 'E';
-            bool strong = supported || (boundary && AddressBody().IsMatch(text.AsSpan(end)));
+            bool strong = supported || (boundary && AddressBody().IsMatch(text, end));
             if (!full && i == 0 && end == text.Length && votes[0] is not ('B' or 'I'))
                 strong = true;
-            if (full || town || (!Road().IsMatch(text.AsSpan(end)) && (depth > 0 || strong)))
+            if (full || town || (!Road().IsMatch(text, end) && (depth > 0 || strong)))
             {
                 // The CRF can identify an alias but cannot choose between e.g. 朝阳市 and 朝阳区.
                 if (!full && level != 'P' && !town && strong && depth == 0 && supported &&

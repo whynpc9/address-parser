@@ -6,7 +6,7 @@
 
 1. 修改 [Directory.Build.props](../dotnet/Directory.Build.props) 的 `Version`，例如 `0.2.1`，更新相关文档并合入 `main`。
 2. 在待发布的提交上创建与版本完全一致的标签并推送，例如 `git tag dotnet-v0.2.1 && git push origin refs/tags/dotnet-v0.2.1`。仅新建的 `dotnet-v*` 标签触发正式发布。
-3. 确认 `pack` 与 `publish` 都成功。工作流在 .NET 8 和 10 上运行常规及禁用硬件加速的测试，校验主包和符号包，再将两者推送至 NuGet.org。
+3. 确认 `pack`、`compatibility` 和 `publish` 都成功。`pack` 在 .NET 8 和 10 上运行测试，校验四个目标框架的主包和符号包内容。`compatibility` 在 Windows 上安装刚生成的包，用 .NET Core 3.1 和 .NET 6 运行同一套测试。四个框架都要通过常规及禁用硬件加速的测试，随后才会推送至 NuGet.org。
 4. 等 [包页面](https://www.nuget.org/packages/CnAddressParser) 完成验证和索引后，在新项目中从 NuGet.org 安装指定版本并验证解析结果。如果上传后任务失败，先核对主包和符号包各自的状态，避免重复推送。
 
 ## 授权配置

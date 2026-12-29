@@ -7,7 +7,7 @@
 | 实现 | 运行环境 | 接口与部署 |
 | --- | --- | --- |
 | [Python](python/README.md) | Python 3.10+，标准库即可 | `parse`、`parse_many`，支持 wheel、单文件 pyz 和可选的 [C++ 加速扩展](python/native/README.md) |
-| [.NET](dotnet/README.md) | .NET 8 或 .NET 10 | `AddressParser.Parse`、`AddressParser.ParseMany`，纯 C#，支持 [NuGet](https://www.nuget.org/packages/CnAddressParser) 和 NativeAOT |
+| [.NET](dotnet/README.md) | .NET Core 3.1、.NET 6、8、10 | `AddressParser.Parse`、`AddressParser.ParseMany`，纯 C#，提供 [NuGet 包](https://www.nuget.org/packages/CnAddressParser)，.NET 8 和 10 支持 NativeAOT |
 | [WebAssembly](wasm/README.md) | 支持 WebAssembly 和 ES 模块的浏览器 | `init`、`parse`、`parseMany`，提供 TypeScript 声明、Web Worker 和 npm 包 |
 
 ## 快速开始
@@ -55,9 +55,10 @@ python/
   training/                数据获取、训练、评测和单文件打包
   tests/                   Python 回归测试
 dotnet/
-  src/CnAddressParser/     .NET 8 / 10 核心库
+  src/CnAddressParser/     .NET Core 3.1 / .NET 6 / 8 / 10 核心库
   samples/CnAddressParser.Cli/
   tests/CnAddressParser.Tests/
+  tests/CnAddressParser.CompatibilityTests/
 wasm/
   src/                     浏览器端 .NET 导出接口
   js/                      JavaScript、TypeScript 声明和 Web Worker
@@ -79,7 +80,9 @@ dotnet test --solution dotnet/CnAddressParser.slnx -c Release
 python3 -S tools/check_parity.py
 ```
 
-.NET 测试需要同时安装 .NET 8 和 10 运行时。对照脚本会构建 .NET 命令行，使用纯 Python 结果逐字段检查 3,569 条区划路径的全称和简称、随机生成的收件信息、空行、Unicode 字符及多行表单。默认无需下载评测数据。浏览器端的主线程和 Worker 使用同一组离线样本，运行方法见 [WebAssembly 测试](wasm/README.md#测试)。
+解决方案测试需要 .NET 8 和 10 运行时。[兼容性测试](dotnet/README.md#兼容性测试)使用打包后的 NuGet 包，在 .NET Core 3.1 和 .NET 6 上运行同一套用例。
+
+对照脚本会构建 .NET 命令行，使用纯 Python 结果逐字段检查 3,569 条区划路径的全称和简称、随机生成的收件信息、空行、Unicode 字符及多行表单。默认无需下载评测数据。浏览器端的主线程和 Worker 使用同一组离线样本，运行方法见 [WebAssembly 测试](wasm/README.md#测试)。
 
 如需覆盖额外的五组公开评测样本，在仓库根目录运行以下命令。对照检查衡量两个实现是否一致，字段准确率和评测边界见 [Python 评测说明](python/README.md#测试口径与结果)。
 

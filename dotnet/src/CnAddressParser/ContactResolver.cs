@@ -7,38 +7,74 @@ internal static partial class ContactResolver
 {
     private const string Boundaries = Tokens.Boundaries + "()";
 
-    [GeneratedRegex(@"^[㐀-鿿A-Za-z·•*]{1,24}")]
+    private const string PersonPattern = @"^[㐀-鿿A-Za-z·•*]{1,24}";
+    private const string LatinNamePattern = @"^[A-Za-z]{1,32}(?:[ .'-][A-Za-z]{1,32}){0,3}";
+    private const string SpacedNamePattern = @"^[㐀-鿿] [㐀-鿿]{1,2}(?![㐀-鿿])";
+    private const string MiddleDotPattern = @"(?<![㐀-鿿])[㐀-鿿]{1,8}[·•][㐀-鿿]{1,8}(?![㐀-鿿])";
+    private const string ReceiptPattern = @"^\s*(?:\((?:收|先生|女士|小姐)\)|收(?=$|[\s,;]|\uE004))";
+    private const string IsolatedPattern = @"(?:(?<![㐀-鿿])|(?<=[号栋室层座楼幢]))(?=([㐀-鿿*]{2,4})(?![㐀-鿿]))";
+    private const string NameTagsPattern = "BI*E";
+
+#if !NET8_0_OR_GREATER
+    private static readonly Regex s_person = new(PersonPattern);
+    private static Regex Person() => s_person;
+
+    private static readonly Regex s_latinName = new(LatinNamePattern);
+    private static Regex LatinName() => s_latinName;
+
+    private static readonly Regex s_spacedName = new(SpacedNamePattern);
+    private static Regex SpacedName() => s_spacedName;
+
+    private static readonly Regex s_middleDot = new(MiddleDotPattern);
+    private static Regex MiddleDot() => s_middleDot;
+
+    private static readonly Regex s_receipt = new(ReceiptPattern);
+    private static Regex Receipt() => s_receipt;
+
+    private static readonly Regex s_isolated = new(IsolatedPattern);
+    private static Regex Isolated() => s_isolated;
+
+    private static readonly Regex s_nameTags = new(NameTagsPattern);
+    private static Regex NameTags() => s_nameTags;
+#else
+    [GeneratedRegex(PersonPattern)]
     private static partial Regex Person();
 
-    [GeneratedRegex(@"^[A-Za-z]{1,32}(?:[ .'-][A-Za-z]{1,32}){0,3}")]
+    [GeneratedRegex(LatinNamePattern)]
     private static partial Regex LatinName();
 
-    [GeneratedRegex(@"^[㐀-鿿] [㐀-鿿]{1,2}(?![㐀-鿿])")]
+    [GeneratedRegex(SpacedNamePattern)]
     private static partial Regex SpacedName();
 
-    [GeneratedRegex(@"(?<![㐀-鿿])[㐀-鿿]{1,8}[·•][㐀-鿿]{1,8}(?![㐀-鿿])")]
+    [GeneratedRegex(MiddleDotPattern)]
     private static partial Regex MiddleDot();
 
-    [GeneratedRegex(@"^\s*(?:\((?:收|先生|女士|小姐)\)|收(?=$|[\s,;]|\uE004))")]
+    [GeneratedRegex(ReceiptPattern)]
     private static partial Regex Receipt();
 
-    [GeneratedRegex(@"(?:(?<![㐀-鿿])|(?<=[号栋室层座楼幢]))(?=([㐀-鿿*]{2,4})(?![㐀-鿿]))")]
+    [GeneratedRegex(IsolatedPattern)]
     private static partial Regex Isolated();
 
-    [GeneratedRegex("BI*E")]
+    [GeneratedRegex(NameTagsPattern)]
     private static partial Regex NameTags();
+#endif
 
-    private static int PrefixLength(Regex pattern, ReadOnlySpan<char> text)
+    private static int PrefixLength(Regex pattern, string text, int start, int length)
     {
-        foreach (var m in pattern.EnumerateMatches(text))
+#if !NET8_0_OR_GREATER
+        // Bound the match so ^ and lookarounds see just the candidate field.
+        return pattern.Match(text, start, length).Length;
+#else
+        foreach (var m in pattern.EnumerateMatches(text.AsSpan(start, length)))
             return m.Length;
         return 0;
+#endif
     }
 
-    internal static int ReceiptLength(ReadOnlySpan<char> text) => PrefixLength(Receipt(), text);
+    internal static int ReceiptLength(string text, int start) => PrefixLength(Receipt(), text, start, text.Length - start);
 
-    internal static bool IsSpacedName(ReadOnlySpan<char> text) =>
-        !text.IsEmpty && PrefixLength(SpacedName(), text) == text.Length;
+    internal static bool IsSpacedName(string text, int start, int length) =>
+        length > 0 && PrefixLength(SpacedName(), text, start, length) == length;
 
     private static bool IsPlace(ReadOnlySpan<char> value)
     {
@@ -68,13 +104,13 @@ internal static partial class ContactResolver
             int start = key + 1;
             int stop = start < region.Start ? region.Start : text.Length;
             var field = text.AsSpan(start, stop - start);
-            int length = PrefixLength(LatinName(), field);
+            int length = PrefixLength(LatinName(), text, start, field.Length);
             if (length > 0 && (length == field.Length || Boundaries.Contains(field[length])))
                 return (start, start + length);
 
-            length = PrefixLength(SpacedName(), field);
+            length = PrefixLength(SpacedName(), text, start, field.Length);
             if (length == 0)
-                length = PrefixLength(Person(), field);
+                length = PrefixLength(Person(), text, start, field.Length);
             if (length == 0)
                 continue;
             int endTag = tags.AsSpan(start, length).IndexOf('E');
@@ -85,7 +121,7 @@ internal static partial class ContactResolver
 
         // Lookahead permits overlapping candidates such as 万里 after 18号.
         var candidates = new Dictionary<(int Start, int End), int>();
-        foreach (Match match in Isolated().Matches(text))
+        for (var match = Isolated().Match(text); match.Success; match = match.NextMatch())
         {
             Group group = match.Groups[1];
             candidates[(group.Index, group.Index + group.Length)] = 0;
@@ -102,14 +138,15 @@ internal static partial class ContactResolver
             if (start < region.End && end > region.Start)
                 continue;
             var value = text.AsSpan(start, end - start);
-            if ((PrefixLength(Person(), value) != value.Length && !IsSpacedName(value)) || IsPlace(value))
+            if ((PrefixLength(Person(), text, start, value.Length) != value.Length &&
+                !IsSpacedName(text, start, value.Length)) || IsPlace(value))
                 continue;
 
             bool title = value.Length >= 2 && ParserData.IsTitle(value[^2..]);
             bool dotted = value.Contains('·');
             if (value.Length > 4 && !dotted && !title)
                 continue;
-            bool signed = ReceiptLength(text.AsSpan(end)) > 0;
+            bool signed = ReceiptLength(text, end) > 0;
             if (end < text.Length && !Boundaries.Contains(text[end]) && end != region.Start && !signed)
                 continue;
 

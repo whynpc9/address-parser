@@ -14,6 +14,19 @@ internal static partial class Gazetteer
 {
     private readonly record struct Entry(string Spelling, Area Area);
 
+    private const string AutonomyPattern =
+        @"(?<=..)(?:土家|土|苗|彝|白|回|侗|布依|壮|傣|藏|羌|朝鲜|蒙古|哈尼|哈萨克|黎|满|" +
+        @"维吾尔|仡佬|瑶|畲|傈僳|景颇|柯尔克孜|毛南|仫佬|拉祜|佤|布朗|普米|" +
+        @"东乡|保安|撒拉|裕固|达斡尔|纳西|水|锡伯|独龙|塔吉克|各)族?.*自治[区县州旗]$";
+
+#if !NET8_0_OR_GREATER
+    private static readonly Regex s_autonomy = new(AutonomyPattern);
+    private static Regex Autonomy() => s_autonomy;
+#else
+    [GeneratedRegex(AutonomyPattern)]
+    private static partial Regex Autonomy();
+#endif
+
     private static readonly Dictionary<(char, char), Entry[]> Index = ReadAreas()
         .SelectMany(area => Aliases(area.Name).Prepend(area.Name).Select(word => new Entry(word, area)))
         .GroupBy(entry => (entry.Spelling[0], entry.Spelling[1]))
@@ -29,7 +42,7 @@ internal static partial class Gazetteer
         {
             string province = names[code[..2] + "0000"];
             string city = code.EndsWith("0000", StringComparison.Ordinal)
-                ? "" : names.GetValueOrDefault(code[..4] + "00", "");
+                ? "" : names.GetValueOrDefault(code[..4] + "00") ?? "";
             if (province is "北京市" or "天津市" or "上海市" or "重庆市")
                 city = province;
             yield return new Area(province, city, code.EndsWith("00", StringComparison.Ordinal) ? "" : name, code);
@@ -46,11 +59,6 @@ internal static partial class Gazetteer
             }
         }
     }
-
-    [GeneratedRegex(@"(?<=..)(?:土家|土|苗|彝|白|回|侗|布依|壮|傣|藏|羌|朝鲜|蒙古|哈尼|哈萨克|黎|满|" +
-        @"维吾尔|仡佬|瑶|畲|傈僳|景颇|柯尔克孜|毛南|仫佬|拉祜|佤|布朗|普米|" +
-        @"东乡|保安|撒拉|裕固|达斡尔|纳西|水|锡伯|独龙|塔吉克|各)族?.*自治[区县州旗]$")]
-    private static partial Regex Autonomy();
 
     internal static string[] Aliases(string name)
     {

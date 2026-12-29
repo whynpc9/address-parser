@@ -1,12 +1,12 @@
 using System.Runtime.Intrinsics;
+using System.Runtime.InteropServices;
 using Scores = System.Runtime.Intrinsics.Vector256<int>;
 
 namespace CnAddressParser;
 
 internal static class Viterbi
 {
-    // Each SIMD lane is a destination tag. Vector256 also works on narrower
-    // hardware and when hardware intrinsics are disabled.
+    // Each lane is a destination tag, including on CPUs without SIMD.
     internal const string Tags = "PCDABIEO";
 
     internal static string Decode(Span<Scores> rows, ReadOnlySpan<Scores> transitions)
@@ -14,6 +14,33 @@ internal static class Viterbi
         if (rows.IsEmpty)
             return "";
 
+#if !NET8_0_OR_GREATER
+        // Reuse the first emission row for the previous scores. Each subsequent
+        // row holds the winning predecessors once its emissions are consumed.
+        var previous = MemoryMarshal.Cast<Scores, int>(rows[..1]);
+        var weights = MemoryMarshal.Cast<Scores, int>(transitions);
+        Span<int> next = stackalloc int[Tags.Length];
+        for (int i = 1; i < rows.Length; i++)
+        {
+            var row = MemoryMarshal.Cast<Scores, int>(rows.Slice(i, 1));
+            for (int j = 0; j < Tags.Length; j++)
+            {
+                int best = weights[j], predecessor = 0;
+                for (int k = 1; k < Tags.Length; k++)
+                {
+                    int candidate = previous[k] - previous[0] + weights[k * Tags.Length + j];
+                    if (candidate > best)
+                    {
+                        best = candidate;
+                        predecessor = k;
+                    }
+                }
+                next[j] = best + row[j];
+                row[j] = predecessor;
+            }
+            next.CopyTo(previous);
+        }
+#else
         var previous = rows[0];
         for (int i = 1; i < rows.Length; i++)
         {
@@ -33,6 +60,7 @@ internal static class Viterbi
             // Reuse the consumed emission row for backtracking.
             rows[i] = predecessor;
         }
+#endif
 
         int state = 0;
         for (int k = 1; k < Tags.Length; k++)
@@ -44,7 +72,7 @@ internal static class Viterbi
         {
             result[i] = Tags[state];
             if (i > 0)
-                state = rows[i][state];
+                state = rows[i].GetElement(state);
         }
         return new string(result);
     }

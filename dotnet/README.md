@@ -1,33 +1,42 @@
 # CnAddressParser
 
-纯 C# 的中文收件地址解析库，支持 **.NET 8 和 .NET 10**。字符级 CRF 模型、行政区划表和词表内嵌在程序集中，无第三方运行时依赖。解析只用 CPU，无需安装 Python、原生扩展或模型服务。
+纯 C# 的中文收件地址解析库，支持 **.NET Core 3.1、.NET 6、.NET 8 和 .NET 10**。字符级 CRF 模型、行政区划表和词表内嵌在程序集中，无第三方运行时依赖。解析只用 CPU，无需安装 Python、原生扩展或模型服务。
 
 ## 使用
 
 在应用的项目目录中安装 [NuGet 包](https://www.nuget.org/packages/CnAddressParser)。
 
 ```bash
-dotnet add package CnAddressParser
+dotnet add package CnAddressParser --version 0.2.1
 ```
 
-引用 `CnAddressParser` 后即可解析。首次调用会加载内嵌数据，后续调用共享只读索引和权重，支持并发。
+从 0.2.1 起，同一个包提供 `netcoreapp3.1`、`net6.0`、`net8.0` 和 `net10.0` 程序集。NuGet 会按应用的目标框架自动选择。已有的 .NET Core 3.1 和 .NET 6 应用可以继续用原来的 SDK，无需修改 `TargetFramework`。这两个运行时均已[结束微软官方支持](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)，新项目建议使用 .NET 10。
+
+首次调用会加载内嵌数据，后续调用共享只读索引和权重，支持并发。下面的控制台示例兼容 C# 8。
 
 ```csharp
+using System;
 using CnAddressParser;
 
-AddressResult result = AddressParser.Parse(
-    "王小明13800138000广东深圳南山区粤海街道科苑路15号A栋302室");
+class Program
+{
+    static void Main()
+    {
+        AddressResult result = AddressParser.Parse(
+            "王小明13800138000广东深圳南山区粤海街道科苑路15号A栋302室");
+        Console.WriteLine($"{result.Province} {result.City} {result.District} {result.AdCode}");
+        // 广东省 深圳市 南山区 440305
+        Console.WriteLine($"{result.Detail} {result.Name} {result.Mobile}");
+        // 粤海街道科苑路15号A栋302室 王小明 13800138000
 
-Console.WriteLine($"{result.Province} {result.City} {result.District} {result.AdCode}");
-// 广东省 深圳市 南山区 440305
-Console.WriteLine($"{result.Detail} {result.Name} {result.Mobile}");
-// 粤海街道科苑路15号A栋302室 王小明 13800138000
-
-foreach (var item in AddressParser.ParseMany(File.ReadLines("addresses.txt")))
-    Console.WriteLine($"{item.City} {item.District} {item.Detail}");
+        var records = new[] { "上海浦东新区世纪大道100号", "海淀区上地十街10号" };
+        foreach (var item in AddressParser.ParseMany(records))
+            Console.WriteLine($"{item.City} {item.District} {item.Detail}");
+    }
+}
 ```
 
-`Parse` 接受单条文本或一份多行表单。`ParseMany` 按输入顺序惰性返回结果，空行也对应一条结果。传入 `null` 会抛出 `ArgumentNullException`。九个字段均为字符串，缺失值为空字符串，号码和代码保留前导零。
+`Parse` 接受单条文本或一份多行表单。`ParseMany` 可直接接收 `File.ReadLines("addresses.txt")`，按输入顺序惰性返回结果，空行也对应一条结果。传入 `null` 会抛出 `ArgumentNullException`。九个字段均为字符串，缺失值为空字符串，号码和代码保留前导零。
 
 | C# 属性 | JSON 字段 | 说明 |
 | --- | --- | --- |
@@ -45,7 +54,7 @@ foreach (var item in AddressParser.ParseMany(File.ReadLines("addresses.txt")))
 
 ## 从源码构建
 
-以下命令在仓库的 `dotnet/` 目录执行。开发使用 .NET 10 SDK，运行双框架测试还需 .NET 8 运行时。首次还原构建和测试工具需要可用的 NuGet 源或本地缓存。
+以下命令在仓库的 `dotnet/` 目录执行。从源码构建使用 .NET 10 SDK，运行解决方案测试还需 .NET 8 运行时。首次还原构建和测试工具需要可用的 NuGet 源或本地缓存。
 
 ```bash
 dotnet build -c Release
@@ -54,11 +63,25 @@ DOTNET_EnableHWIntrinsic=0 dotnet test -c Release --no-build
 dotnet pack src/CnAddressParser -c Release -o artifacts/packages
 ```
 
-本地应用可以直接添加项目引用，或从上一步生成的目录安装 NuGet 包。将下面的路径换成本地仓库的绝对路径，在应用项目目录任选一条运行。
+使用 .NET 10 SDK 的应用可以直接引用源码项目。使用较早 SDK 的应用请从上一步生成的目录安装 NuGet 包。将下面的路径换成本地仓库的绝对路径，在应用项目目录任选一条运行。
 
 ```bash
 dotnet add reference /path/to/address-parser/dotnet/src/CnAddressParser/CnAddressParser.csproj
-dotnet add package CnAddressParser --version 0.2.0 --source /path/to/address-parser/dotnet/artifacts/packages
+dotnet add package CnAddressParser --version 0.2.1 --source /path/to/address-parser/dotnet/artifacts/packages
+```
+
+### 兼容性测试
+
+安装 .NET Core 3.1 和 .NET 6 运行时后，在仓库的 `dotnet/` 目录执行。这个项目通过 NuGet 引用上一步的包，复用解决方案中的解析和模型测试。旧框架使用 VSTest 单独运行。
+
+```bash
+project=tests/CnAddressParser.CompatibilityTests
+dotnet build "$project" -c Release --source artifacts/packages --source https://api.nuget.org/v3/index.json
+for tfm in netcoreapp3.1 net6.0; do
+  tests="$project/bin/Release/$tfm/CnAddressParser.Tests.dll"
+  dotnet vstest "$tests" -- RunConfiguration.TreatNoTestsAsError=true
+  COMPlus_EnableHWIntrinsic=0 COMPlus_ReadyToRun=0 dotnet vstest "$tests" -- RunConfiguration.TreatNoTestsAsError=true
+done
 ```
 
 ## 命令行和 NativeAOT
@@ -86,6 +109,6 @@ dotnet publish samples/CnAddressParser.Cli -c Release -r linux-x64 -p:PublishAot
 
 ## 实现与数据
 
-解析器先识别字段标签、号码和邮编，再查找完整地名与简称。CRF 使用八个标签，托管的 `Vector256<int>` 并行累加特征并执行 Viterbi 解码。每步扣除所有路径共有的基准分，同分保留最早的候选。最后结合行政隶属关系、乡镇线索和联系人边界输出结果。
+解析器先识别字段标签、号码和邮编，再查找完整地名与简称。CRF 使用八个标签。.NET 8 和 10 使用 `Vector256<int>` 并行累加特征并执行 Viterbi 解码。.NET Core 3.1 和 .NET 6 在支持 AVX2 的 CPU 上加速特征累加，使用标量解码。各版本每步扣除所有路径共有的基准分，同分保留最早的候选。最后结合行政隶属关系、乡镇线索和联系人边界输出结果。
 
 构建时从仓库的 `python/address_parser/data/` 读取共用资源，无需执行 Python。更新词表、区划或重新训练后，请重新构建并在仓库根目录运行 `python3 -S tools/check_parity.py`。数据和模型出处见包中的 `SOURCES.md` 及[仓库说明](https://github.com/whynpc9/address-parser/blob/main/python/address_parser/data/SOURCES.md)。

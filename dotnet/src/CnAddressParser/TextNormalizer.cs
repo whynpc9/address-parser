@@ -22,7 +22,8 @@ internal readonly record struct PreparedText(
 
 internal static partial class TextNormalizer
 {
-    [GeneratedRegex(@"[【\[]?(?:" +
+    private const string LabelsPattern =
+        @"[【\[]?(?:" +
         @"(?<address>(?:收货人?|收件人?|寄件人?|收件人所在|寄送|邮寄|配送|送货|送达|取件|" +
         @"通讯|详细|联系|收貨人?|詳細|聯絡)?地\s*址(?:是|为)?|所在地区|所在區域|所在区域|(?<![一-鿿])地区(?=[\s:=])|" +
         @"所在省市区|省市区(?:县)?(?=\s*[:=])|(?:请|麻烦)?(?:快递|包裹|外卖|帮我|给我)?" +
@@ -31,57 +32,131 @@ internal static partial class TextNormalizer
         @"手機(?:號碼?)?|座机|固话|联系方式|号码|(?i:tel|mobile))(?=[\s:=\]】(\d+]))" +
         @"|(?<name>(?:收货人|收件人|收貨人|联系人|聯絡人|收件者|签收人|寄件人)(?:姓名)?(?:是|为)?|" +
         @"收货姓名|姓\s*名|(?:名字|联系)(?=\s*[:=])|联系(?=[㐀-鿿·]{2,6}\s*[+0-9]))" +
-        @"|(?<zip>邮政编码|邮编|郵遞區號))[】\]]?\s*[:=]?\s*", RegexOptions.CultureInvariant)]
+        @"|(?<zip>邮政编码|邮编|郵遞區號))[】\]]?\s*[:=]?\s*";
+    private const string AreaLabelPattern = @"(?:(?<![㐀-鿿])|(?<=[省市区县]))(?:省份?|地市|城市|市|区县|县区|区|县|街道|乡镇)\s*[:=]\s*";
+    private const string SpokenMobilePattern =
+        @"(?<![0-9])[1一幺][3-9三四五六七八九][0-9零〇一幺二两三四五六七八九](?:[ -]?[0-9零〇一幺二两三四五六七八九]{4}){2}(?![0-9])";
+    private const string RoomAndMobilePattern = @"(?<=[楼栋座室房层幢元号梯弄-])([0-9]{1,5})(?=1[3-9][0-9]{9}(?![0-9]))";
+    private const string MobilePattern =
+        @"(?<![0-9])(?:\(?\+?(?:0086|86)\)?[ -]*)?(1[3-9][0-9])[ -]?([0-9]{4}|\*{4})[ -]?([0-9]{4})(?![0-9])";
+    private const string TaiwanMobilePattern =
+        @"(?<![0-9])(?:(?:\+|00)886[ -]?0?|0)(9[0-9]{2})[ -]?([0-9]{3})[ -]?([0-9]{3})(?![0-9])";
+    private const string HongKongMacauMobilePattern = @"(?<![0-9])(?:\+|00)(85[23])[ -]?([4-9][0-9]{3})[ -]?([0-9]{4})(?![0-9])";
+    private const string LandlinePattern =
+        @"(?<![0-9])\(?(0(?:10|2[0-9]|[3-9][0-9]{2}))\)?[ -]?([0-9]{7,8})(?![0-9])(?: *(?:转|#|-) *([0-9]{1,6})(?![0-9]))?";
+    private const string PostalCodePattern = @"(?<![0-9A-Za-z])[0-9]{6}(?![0-9A-Za-z号室栋楼层弄单幢座房])";
+    private const string GreetingPattern = @"^(?:您好|你好|嗯+|唔|诶|好[的吧]?|OK|哦|啊|嘿|额|呃|哈+|那个|就是|然后|em+|麻烦了?)[,!\s]+";
+    private const string NotePattern = @"(?:^|[,;\n\s])(?:备注\s*[:=]|请放|请勿|送前请)[^\n,;]*";
+    private const string ThanksPattern = @"[,;\s]+(?:谢谢|多谢|辛苦了|麻烦了)[!。~\s]*$";
+    private const string HeaderPattern = @"^(?:快递|外卖|配送|收货|寄件)(?:信息|订单|单)\s*:\s*";
+    private const string OrderNumberPattern = @"(?:订单号|运单号|快递单号|订单编号)[:= ]*[a-zA-Z0-9-]+";
+    private const string SpacesPattern = @"[ \t]+";
+    private const string PhoneTailPattern = @"(\uE004)[\s.!?~。]*(?:[哈呵]+|ha(?:ha)+|h{2,})?$";
+    private const string IntroductionPattern = @"^[㐀-鿿]{2,4}在(?=[㐀-鿿]{2})";
+
+#if !NET8_0_OR_GREATER
+    private static readonly Regex s_labels = new(LabelsPattern, RegexOptions.CultureInvariant);
+    private static Regex Labels() => s_labels;
+
+    private static readonly Regex s_areaLabel = new(AreaLabelPattern);
+    private static Regex AreaLabel() => s_areaLabel;
+
+    private static readonly Regex s_spokenMobile = new(SpokenMobilePattern);
+    private static Regex SpokenMobile() => s_spokenMobile;
+
+    private static readonly Regex s_roomAndMobile = new(RoomAndMobilePattern);
+    private static Regex RoomAndMobile() => s_roomAndMobile;
+
+    private static readonly Regex s_mobile = new(MobilePattern);
+    private static Regex Mobile() => s_mobile;
+
+    private static readonly Regex s_taiwanMobile = new(TaiwanMobilePattern);
+    private static Regex TaiwanMobile() => s_taiwanMobile;
+
+    private static readonly Regex s_hongKongMacauMobile = new(HongKongMacauMobilePattern);
+    private static Regex HongKongMacauMobile() => s_hongKongMacauMobile;
+
+    private static readonly Regex s_landline = new(LandlinePattern);
+    private static Regex Landline() => s_landline;
+
+    private static readonly Regex s_postalCode = new(PostalCodePattern);
+    private static Regex PostalCode() => s_postalCode;
+
+    private static readonly Regex s_greeting = new(GreetingPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static Regex Greeting() => s_greeting;
+
+    private static readonly Regex s_note = new(NotePattern);
+    private static Regex Note() => s_note;
+
+    private static readonly Regex s_thanks = new(ThanksPattern);
+    private static Regex Thanks() => s_thanks;
+
+    private static readonly Regex s_header = new(HeaderPattern);
+    private static Regex Header() => s_header;
+
+    private static readonly Regex s_orderNumber = new(OrderNumberPattern);
+    private static Regex OrderNumber() => s_orderNumber;
+
+    private static readonly Regex s_spaces = new(SpacesPattern);
+    private static Regex Spaces() => s_spaces;
+
+    private static readonly Regex s_phoneTail = new(PhoneTailPattern);
+    private static Regex PhoneTail() => s_phoneTail;
+
+    private static readonly Regex s_introduction = new(IntroductionPattern);
+    private static Regex Introduction() => s_introduction;
+#else
+    [GeneratedRegex(LabelsPattern, RegexOptions.CultureInvariant)]
     private static partial Regex Labels();
 
-    [GeneratedRegex(@"(?:(?<![㐀-鿿])|(?<=[省市区县]))(?:省份?|地市|城市|市|区县|县区|区|县|街道|乡镇)\s*[:=]\s*")]
+    [GeneratedRegex(AreaLabelPattern)]
     private static partial Regex AreaLabel();
 
-    [GeneratedRegex(@"(?<![0-9])[1一幺][3-9三四五六七八九][0-9零〇一幺二两三四五六七八九](?:[ -]?[0-9零〇一幺二两三四五六七八九]{4}){2}(?![0-9])")]
+    [GeneratedRegex(SpokenMobilePattern)]
     private static partial Regex SpokenMobile();
 
-    [GeneratedRegex(@"(?<=[楼栋座室房层幢元号梯弄-])([0-9]{1,5})(?=1[3-9][0-9]{9}(?![0-9]))")]
+    [GeneratedRegex(RoomAndMobilePattern)]
     private static partial Regex RoomAndMobile();
 
-    [GeneratedRegex(@"(?<![0-9])(?:\(?\+?(?:0086|86)\)?[ -]*)?(1[3-9][0-9])[ -]?([0-9]{4}|\*{4})[ -]?([0-9]{4})(?![0-9])")]
+    [GeneratedRegex(MobilePattern)]
     private static partial Regex Mobile();
 
-    [GeneratedRegex(@"(?<![0-9])(?:(?:\+|00)886[ -]?0?|0)(9[0-9]{2})[ -]?([0-9]{3})[ -]?([0-9]{3})(?![0-9])")]
+    [GeneratedRegex(TaiwanMobilePattern)]
     private static partial Regex TaiwanMobile();
 
-    [GeneratedRegex(@"(?<![0-9])(?:\+|00)(85[23])[ -]?([4-9][0-9]{3})[ -]?([0-9]{4})(?![0-9])")]
+    [GeneratedRegex(HongKongMacauMobilePattern)]
     private static partial Regex HongKongMacauMobile();
 
-    [GeneratedRegex(@"(?<![0-9])\(?(0(?:10|2[0-9]|[3-9][0-9]{2}))\)?[ -]?([0-9]{7,8})(?![0-9])(?: *(?:转|#|-) *([0-9]{1,6})(?![0-9]))?")]
+    [GeneratedRegex(LandlinePattern)]
     private static partial Regex Landline();
 
-    [GeneratedRegex(@"(?<![0-9A-Za-z])[0-9]{6}(?![0-9A-Za-z号室栋楼层弄单幢座房])")]
+    [GeneratedRegex(PostalCodePattern)]
     private static partial Regex PostalCode();
 
-    [GeneratedRegex(@"^(?:您好|你好|嗯+|唔|诶|好[的吧]?|OK|哦|啊|嘿|额|呃|哈+|那个|就是|然后|em+|麻烦了?)[,!\s]+",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(GreetingPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Greeting();
 
-    [GeneratedRegex(@"(?:^|[,;\n\s])(?:备注\s*[:=]|请放|请勿|送前请)[^\n,;]*")]
+    [GeneratedRegex(NotePattern)]
     private static partial Regex Note();
 
-    [GeneratedRegex(@"[,;\s]+(?:谢谢|多谢|辛苦了|麻烦了)[!。~\s]*$")]
+    [GeneratedRegex(ThanksPattern)]
     private static partial Regex Thanks();
 
-    [GeneratedRegex(@"^(?:快递|外卖|配送|收货|寄件)(?:信息|订单|单)\s*:\s*")]
+    [GeneratedRegex(HeaderPattern)]
     private static partial Regex Header();
 
-    [GeneratedRegex(@"(?:订单号|运单号|快递单号|订单编号)[:= ]*[a-zA-Z0-9-]+")]
+    [GeneratedRegex(OrderNumberPattern)]
     private static partial Regex OrderNumber();
 
-    [GeneratedRegex(@"[ \t]+")]
+    [GeneratedRegex(SpacesPattern)]
     private static partial Regex Spaces();
 
-    [GeneratedRegex(@"(\uE004)[\s.!?~。]*(?:[哈呵]+|ha(?:ha)+|h{2,})?$")]
+    [GeneratedRegex(PhoneTailPattern)]
     private static partial Regex PhoneTail();
 
-    [GeneratedRegex(@"^[㐀-鿿]{2,4}在(?=[㐀-鿿]{2})")]
+    [GeneratedRegex(IntroductionPattern)]
     private static partial Regex Introduction();
+#endif
 
     private static string NormalizeWidth(string source)
     {

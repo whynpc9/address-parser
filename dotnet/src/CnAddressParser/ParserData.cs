@@ -10,10 +10,12 @@ internal sealed record Lexicon(
 
 internal sealed record CrfWeights(string Tags, Dictionary<string, int[]> Emissions, int[][] Transitions);
 
+#if NET8_0_OR_GREATER
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Lexicon))]
 [JsonSerializable(typeof(CrfWeights))]
 internal partial class DataJsonContext : JsonSerializerContext;
+#endif
 
 internal static class ParserData
 {
@@ -34,16 +36,39 @@ internal static class ParserData
     private static Lexicon LoadLexicon()
     {
         using var stream = Open("lexicon.json");
+#if !NET8_0_OR_GREATER
+        // Neither the 3.1 serializer nor the .NET 6 source generator can
+        // deserialize these init-only records. Read the same embedded JSON directly.
+        using var document = JsonDocument.Parse(stream);
+        var root = document.RootElement;
+        static string[] Strings(JsonElement array) => array.EnumerateArray().Select(e => e.GetString()!).ToArray();
+        return new Lexicon(
+            root.GetProperty("surnames").GetString()!, Strings(root.GetProperty("compounds")),
+            Strings(root.GetProperty("titles")), root.GetProperty("units").GetString()!,
+            Strings(root.GetProperty("placeEndings")), root.GetProperty("traditional").GetString()!,
+            root.GetProperty("simplified").GetString()!,
+            root.GetProperty("aliases").EnumerateObject().ToDictionary(p => p.Name, p => Strings(p.Value)));
+#else
         return JsonSerializer.Deserialize(stream, DataJsonContext.Default.Lexicon)
             ?? throw new InvalidDataException("词表为空");
+#endif
     }
 
     internal static CrfWeights LoadWeights()
     {
         using var stream = Open("crf.json.gz");
         using var gzip = new GZipStream(stream, CompressionMode.Decompress);
+#if !NET8_0_OR_GREATER
+        using var document = JsonDocument.Parse(gzip);
+        var root = document.RootElement;
+        static int[] Row(JsonElement array) => array.EnumerateArray().Select(e => e.GetInt32()).ToArray();
+        return new CrfWeights(root.GetProperty("tags").GetString()!,
+            root.GetProperty("emissions").EnumerateObject().ToDictionary(p => p.Name, p => Row(p.Value)),
+            root.GetProperty("transitions").EnumerateArray().Select(Row).ToArray());
+#else
         return JsonSerializer.Deserialize(gzip, DataJsonContext.Default.CrfWeights)
             ?? throw new InvalidDataException("CRF 模型为空");
+#endif
     }
 
     internal static IEnumerable<string[]> ReadRows(string filename)

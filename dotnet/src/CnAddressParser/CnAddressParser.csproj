@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
-    <IsAotCompatible>true</IsAotCompatible>
+    <!-- AOT publish passes PublishAot to every target during project-reference restore. -->
+    <TargetFrameworks Condition="'$(PublishAot)' != 'true'">netcoreapp3.1;net6.0;$(TargetFrameworks)</TargetFrameworks>
+    <LangVersion>14.0</LangVersion>
+    <IsAotCompatible Condition="'$(TargetFramework)' == 'net8.0' or '$(TargetFramework)' == 'net10.0'">true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>离线解析中文收件地址、联系人、电话、邮编及行政区划代码。纯 C#，内置 CRF 模型和区划表。</Description>
     <Authors>whynpc9</Authors>
