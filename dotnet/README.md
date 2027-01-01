@@ -7,10 +7,12 @@
 在应用的项目目录中安装 [NuGet 包](https://www.nuget.org/packages/CnAddressParser)。
 
 ```bash
-dotnet add package CnAddressParser --version 0.2.2
+dotnet add package CnAddressParser --version 0.2.3
 ```
 
 从 0.2.1 起，同一个包提供 `netcoreapp3.1`、`net6.0`、`net8.0` 和 `net10.0` 程序集。NuGet 会按应用的目标框架自动选择。已有的 .NET Core 3.1 和 .NET 6 应用可以继续用原来的 SDK，无需修改 `TargetFramework`。这两个运行时均已[结束微软官方支持](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)，新项目建议使用 .NET 10。
+
+0.2.3 减少了区划匹配的内存分配，解析结果与 0.2.2 一致。
 
 0.2.2 更新了内嵌 CRF 权重和联系人筛选规则。模型结合相邻地名的隶属关系识别简称，解析器改进了无电话姓名、签收标记和商户名称的处理。
 
@@ -69,7 +71,7 @@ dotnet pack src/CnAddressParser -c Release -o artifacts/packages
 
 ```bash
 dotnet add reference /path/to/address-parser/dotnet/src/CnAddressParser/CnAddressParser.csproj
-dotnet add package CnAddressParser --version 0.2.2 --source /path/to/address-parser/dotnet/artifacts/packages
+dotnet add package CnAddressParser --version 0.2.3 --source /path/to/address-parser/dotnet/artifacts/packages
 ```
 
 ### 兼容性测试

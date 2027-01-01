@@ -7,7 +7,7 @@
     <IsAotCompatible Condition="'$(TargetFramework)' == 'net8.0' or '$(TargetFramework)' == 'net10.0'">true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>离线解析中文收件地址、联系人、电话、邮编及行政区划代码。纯 C#，内置 CRF 模型和区划表。</Description>
-    <PackageReleaseNotes>更新 CRF 区划关系特征和姓名标签约束，改进地名简称、商户、投递点和收件人边界识别。公开接口和目标框架保持不变。</PackageReleaseNotes>
+    <PackageReleaseNotes>减少 .NET 8 和 10 上区划匹配的内存分配。解析结果、公开接口和目标框架保持不变。</PackageReleaseNotes>
     <Authors>whynpc9</Authors>
     <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
     <PackageTags>chinese;address;parser;中文地址;地址解析;CRF;NativeAOT</PackageTags>
