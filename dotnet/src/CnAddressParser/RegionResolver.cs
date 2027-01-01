@@ -40,6 +40,18 @@ internal static partial class RegionResolver
     private static partial Regex DeliveryZone();
 #endif
 
+    private static int GapLength(string text, int start)
+    {
+#if NET8_0_OR_GREATER
+        // Called for every candidate, so avoid allocating a Match.
+        foreach (var match in Gap().EnumerateMatches(text, start))
+            return match.Length;
+        return 0;
+#else
+        return Gap().Match(text, start).Length;
+#endif
+    }
+
     internal static bool Related(Area parent, Area child) =>
         parent.Province == child.Province && (parent.Level == 'P'
             ? child.Level != 'P'
@@ -56,7 +68,7 @@ internal static partial class RegionResolver
             char level = area.Level;
             ReadOnlySpan<char> votes = tags.AsSpan(i, end - i);
             bool supported = votes.Count(level) * 2 >= votes.Length;
-            int next = end + Gap().Match(text, end).Length;
+            int next = end + GapLength(text, end);
             bool town = level == 'D' && Gazetteer.IsTown(area.Code, text.AsSpan(next));
             int score = baseScore + (full ? 7 : 3) + (supported ? 3 : 0) + (town ? 9 : 0);
             if (!full && (level == 'P' || area.Code.EndsWith("0100", StringComparison.Ordinal)))
@@ -140,7 +152,7 @@ internal static partial class RegionResolver
         }
         if (common.City != "" && common.District == "")
         {
-            Match zone = DeliveryZone().Match(text, end + Gap().Match(text, end).Length);
+            Match zone = DeliveryZone().Match(text, end + GapLength(text, end));
             if (zone.Success)
             {
                 string district = common.City == "苏州市" && zone.Value == "工业园区" ? "苏州工业园区" : zone.Value;

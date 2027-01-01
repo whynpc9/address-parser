@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 using CnAddressParser;
 
 Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
-bool zh = false, multiline = false, showBackend = false, positional = false;
+bool zh = false, multiline = false, showBackend = false, lineBuffered = false, positional = false;
 var addresses = new List<string>();
 foreach (var argument in args)
 {
@@ -20,14 +20,16 @@ foreach (var argument in args)
         case "--zh": zh = true; break;
         case "--multiline": multiline = true; break;
         case "--show-backend": showBackend = true; break;
+        case "--line-buffered": lineBuffered = true; break;
         case "-h":
         case "--help":
             Console.WriteLine("""
-                cn-address [--zh] [--multiline] [--show-backend] [--] [地址 ...]
+                cn-address [--zh] [--multiline] [--show-backend] [--line-buffered] [--] [地址 ...]
                 每个参数为一条地址，省略时逐行读取标准输入。每条输出一行 JSON。
                   --zh            使用中文字段名
                   --multiline     将标准输入的多行视作一条记录
                   --show-backend  显示推理后端并退出
+                  --line-buffered 每条结果立即输出，用于持续写入的管道
                 """);
             return 0;
         default:
@@ -58,14 +60,19 @@ static IEnumerable<string> ReadLines()
         yield return line;
 }
 
+// Flushing every line is costly in bulk. Do so only when someone may be waiting for each result.
+using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false), 1 << 16)
+{
+    AutoFlush = lineBuffered || !Console.IsInputRedirected
+};
 IEnumerable<string> records = addresses.Count > 0 ? addresses : multiline ? [Console.In.ReadToEnd()] : ReadLines();
 var json = new CliJsonContext(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 foreach (var result in AddressParser.ParseMany(records))
 {
     if (!zh)
-        Console.WriteLine(JsonSerializer.Serialize(result, json.AddressResult));
+        output.WriteLine(JsonSerializer.Serialize(result, json.AddressResult));
     else
-        Console.WriteLine(JsonSerializer.Serialize(new Dictionary<string, string>
+        output.WriteLine(JsonSerializer.Serialize(new Dictionary<string, string>
         {
             ["省"] = result.Province,
             ["市"] = result.City,

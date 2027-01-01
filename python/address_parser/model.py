@@ -3,6 +3,8 @@
 import gzip
 import json
 from functools import cache
+from operator import add
+from struct import Struct
 
 from ._resources import DATA, LEXICON
 from .regions import Hit, _related
@@ -115,33 +117,48 @@ def _weights():
     return model["emissions"], model["transitions"]
 
 
+# Eight signed scores share one integer, 32 bits apart, so one addition applies a
+# whole feature row. The bias keeps each lane positive. It shifts every state
+# equally, which leaves all comparisons and ties unchanged.
+_LANES = Struct("<8I")
+
+
+@cache
+def _compiled():
+    emissions, transitions = _weights()
+    packed = {key: sum(w << 32 * j for j, w in enumerate(row)) for key, row in emissions.items()}
+    peak = max(abs(w) for row in emissions.values() for w in row)
+    # A position has at most 52 features (see the bound in native/module.cpp).
+    bias = sum(64 * peak << 32 * j for j in range(8))
+    return packed, tuple(zip(*transitions)), bias
+
+
 def predict(text: str, hits: dict[int, list[Hit]]) -> str:
     """Viterbi decoding with quantized integer weights."""
     if not text:
         return ""
-    weights, transitions = _weights()
-    states = range(len(TAGS))
+    weights, incoming, bias = _compiled()
+    get, unpack = weights.get, _LANES.unpack
     previous = None
     paths = []
     for row in features(text, hits):
-        scores = [0] * len(TAGS)
+        total = bias
         for feature in row:
-            w = weights.get(feature)
-            if w:
-                for j in states:
-                    scores[j] += w[j]
+            total += get(feature, 0)
+        scores = unpack(total.to_bytes(32, "little"))
         if previous is not None:
-            back = []
-            for j in states:
-                choices = [previous[k] + transitions[k][j] for k in states]
-                best = max(choices)
-                scores[j] += best
-                back.append(choices.index(best))
-            paths.append(back)
+            p, c, d, a, b, i, e, o = previous
+            scores = [
+                score + max(p + tp, c + tc, d + td, a + ta, b + tb, i + ti, e + te, o + to)
+                for score, (tp, tc, td, ta, tb, ti, te, to) in zip(scores, incoming)
+            ]
+        paths.append(scores)
         previous = scores
+    # Recover predecessors only along the winning path. A tie keeps the first.
     state = previous.index(max(previous))
     result = [TAGS[state]]
-    for back in reversed(paths):
-        state = back[state]
+    for scores in reversed(paths[:-1]):
+        choices = list(map(add, scores, incoming[state]))
+        state = choices.index(max(choices))
         result.append(TAGS[state])
     return "".join(reversed(result))

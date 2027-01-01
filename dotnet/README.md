@@ -88,7 +88,7 @@ done
 
 ## 命令行和 NativeAOT
 
-示例程序面向 .NET 10，每个地址参数输出一行 JSON。省略地址时逐行读取标准输入，`--multiline` 将全部标准输入合并成一条记录，`--zh` 切换到中文字段名。`--show-backend` 输出 `managed`。
+示例程序面向 .NET 10，每个地址参数输出一行 JSON。省略地址时逐行读取标准输入，`--multiline` 将全部标准输入合并成一条记录，`--zh` 切换到中文字段名。`--show-backend` 输出 `managed`。从文件或管道读取时会缓冲输出以提高批量速度，需要逐条实时输出时加 `--line-buffered`。
 
 ```bash
 dotnet run -c Release --project samples/CnAddressParser.Cli -- --zh '李娜 13800138000 深圳市南山区科苑路8号'
