@@ -5,6 +5,8 @@
     <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Requires the wasm-tools workload. Pass false for a smaller, interpreted build. -->
+    <RunAOTCompilation>true</RunAOTCompilation>
     <Nullable>enable</Nullable>
     <DistDir>$(MSBuildProjectDirectory)/../dist</DistDir>
   </PropertyGroup>

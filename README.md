@@ -38,9 +38,10 @@ dotnet run -c Release --project dotnet/samples/CnAddressParser.Cli -- --zh '王�
 
 两个命令行都支持逐行读取标准输入，每条记录输出一行 JSON，空行也保留。用 `--multiline` 将整份多行表单当作一条记录。真实收件信息建议通过标准输入或库接口传入，避免留在命令历史中。
 
-浏览器示例需要 .NET 10 SDK 和 npm。构建后打开 [本地示例](http://127.0.0.1:8000/examples/)，可试用多行表单和逐行批量解析。详见 [WebAssembly 接入说明](wasm/README.md)。
+浏览器示例需要 .NET 10 SDK、`wasm-tools` 工作负载和 npm。构建后打开 [本地示例](http://127.0.0.1:8000/examples/)，可试用多行表单和逐行批量解析。详见 [WebAssembly 接入说明](wasm/README.md)。
 
 ```bash
+dotnet workload install wasm-tools
 npm --prefix wasm run build
 python3 -m http.server 8000 --bind 127.0.0.1 --directory wasm
 ```
