@@ -36,6 +36,19 @@ function checkRecords(records) {
   for (const text of records) checkText(text);
 }
 
+function regionInput(result, year = 2025) {
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    throw new TypeError("Expected an address result.");
+  }
+  if (!Number.isInteger(year)) throw new TypeError("Expected an integer year.");
+  if (year < 1981 || year > 2025) throw new RangeError("Expected a year between 1981 and 2025.");
+  const { province = "", city = "", district = "" } = result;
+  checkText(province);
+  checkText(city);
+  checkText(district);
+  return { province, city, district, year };
+}
+
 export function parse(text) {
   checkText(text);
   return JSON.parse(ready().Parse(text));
@@ -44,6 +57,11 @@ export function parse(text) {
 export function parseMany(records) {
   checkRecords(records);
   return JSON.parse(ready().ParseMany(records));
+}
+
+export function getRegionCodes(result, year) {
+  const input = regionInput(result, year);
+  return JSON.parse(ready().GetRegionCodes(input.province, input.city, input.district, input.year));
 }
 
 export function createParserWorker(baseUrl) {
@@ -86,6 +104,9 @@ export function createParserWorker(baseUrl) {
     async parseMany(records) {
       checkRecords(records);
       return send(records);
+    },
+    async getRegionCodes(result, year) {
+      return send(regionInput(result, year));
     },
     terminate() {
       stop(new Error("Parser worker terminated."));

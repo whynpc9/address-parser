@@ -54,6 +54,23 @@ console.log(rows.map(row => row.city));
 
 `AddressResult` 包含九个字符串字段。省、市、区县、详细地址分别为 `province`、`city`、`district`、`detail`，联系人、手机、座机、邮编和行政区划代码分别为 `name`、`mobile`、`landline`、`postcode`、`adcode`。缺失值为空字符串。结果用于提取信息，无法验证地址是否存在或号码是否有效。
 
+## 按年份查询行政区划代码
+
+`getRegionCodes(result, year = 2025)` 按年末区划表返回省、市、区县的六位编码。支持 1981 至 2025 年，超出范围抛出 `RangeError`。Worker 提供同名异步方法。
+
+```js
+import { init, parse, getRegionCodes } from "/address/index.js";
+
+await init();
+const result = parse("江苏南通崇川区幸福路1号");
+console.log(getRegionCodes(result, 2019));
+// { province_code: "320000", city_code: "320600", district_code: "320602" }
+console.log(getRegionCodes(result).district_code); // 320613
+console.log(getRegionCodes({ province: "海南省", district: "通什市" }, 1988).district_code); // 460001
+```
+
+查询只使用省、市、区县全名，按当年的隶属关系匹配。原结果的 `adcode` 保持不变，详细地址不会重新解析。直辖市的省、市同名时复用省级代码，省直辖县级单位的市代码留空。未匹配的层级返回空字符串，已匹配的上级仍会返回。
+
 ## Web Worker
 
 使用模块 Worker 可让加载和解析都在后台完成。每个 Worker 独立加载运行时和模型，建议复用同一个实例。主线程无需调用 `init()`。
@@ -65,13 +82,14 @@ const worker = createParserWorker();
 try {
   const rows = await worker.parseMany(["深圳南山区科苑路15号", "上海浦东新区世纪大道100号"]);
   console.log(rows);
+  console.log(await worker.getRegionCodes(rows[0], 2020));
   console.log(await worker.parse("北京市朝阳区望京街道"));
 } finally {
   worker.terminate();
 }
 ```
 
-Worker 的两个解析方法返回 Promise，失败时会拒绝对应请求。`terminate()` 释放资源，未完成和后续请求都会被拒绝。
+Worker 的解析和查表方法返回 Promise，失败时会拒绝对应请求。`terminate()` 释放资源，未完成和后续请求都会被拒绝。
 
 ## npm 打包与部署
 
@@ -103,6 +121,6 @@ npm test
 npm run test:parity
 ```
 
-`npm test` 重新构建、检查 TypeScript 声明，在 Chromium 验证同步和 Worker 接口及示例。已有 Chromium 时可用环境变量 `CHROMIUM_PATH` 指定可执行文件。`npm run test:parity` 使用上一步的构建和 Python 3.10+，覆盖区划全称和简称、随机收件信息、空行、Unicode 和多行表单，分别逐字段比较主线程、Worker 与纯 Python 的输出。
+`npm test` 重新构建、检查 TypeScript 声明，在 Chromium 验证同步和 Worker 接口及示例。已有 Chromium 时可用环境变量 `CHROMIUM_PATH` 指定可执行文件。`npm run test:parity` 使用上一步的构建和 Python 3.10+，覆盖区划全称和简称、随机收件信息、空行、Unicode 和多行表单，逐字段比较主线程、Worker 与纯 Python 的输出，并轮流使用 45 个年份核对三级区划代码。
 
 数据来源随包收录于 `dist/SOURCES.md`，.NET 运行时许可和第三方声明收录于 `dist/dotnet/`。

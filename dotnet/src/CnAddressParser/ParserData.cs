@@ -73,7 +73,9 @@ internal static class ParserData
 
     internal static IEnumerable<string[]> ReadRows(string filename)
     {
-        using var input = new StreamReader(Open(filename));
+        var stream = Open(filename);
+        using var input = new StreamReader(filename.EndsWith(".gz", StringComparison.Ordinal)
+            ? new GZipStream(stream, CompressionMode.Decompress) : stream);
         while (input.ReadLine() is { } line)
             yield return line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
     }

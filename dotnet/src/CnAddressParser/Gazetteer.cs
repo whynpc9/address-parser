@@ -4,6 +4,7 @@ namespace CnAddressParser;
 
 internal sealed record Area(string Province, string City = "", string District = "", string Code = "")
 {
+    internal static bool IsMunicipality(string province) => province is "北京市" or "天津市" or "上海市" or "重庆市";
     internal char Level => District != "" ? 'D' : City != "" && City != Province ? 'C' : 'P';
     internal string Name => District != "" ? District : City != "" ? City : Province;
 }
@@ -43,7 +44,7 @@ internal static partial class Gazetteer
             string province = names[code[..2] + "0000"];
             string city = code.EndsWith("0000", StringComparison.Ordinal)
                 ? "" : names.GetValueOrDefault(code[..4] + "00") ?? "";
-            if (province is "北京市" or "天津市" or "上海市" or "重庆市")
+            if (Area.IsMunicipality(province))
                 city = province;
             yield return new Area(province, city, code.EndsWith("00", StringComparison.Ordinal) ? "" : name, code);
         }

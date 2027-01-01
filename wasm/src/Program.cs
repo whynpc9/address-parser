@@ -18,7 +18,13 @@ public static partial class BrowserParser
     [JSExport]
     public static string ParseMany(string[] records) =>
         JsonSerializer.Serialize(AddressParser.ParseMany(records).ToArray(), ResultJson.Default.AddressResultArray);
+
+    [JSExport]
+    public static string GetRegionCodes(string province, string city, string district, int year) =>
+        JsonSerializer.Serialize(new AddressResult(province, city, district).GetRegionCodes(year),
+            ResultJson.Default.RegionCodes);
 }
 
 [JsonSerializable(typeof(AddressResult[]))]
+[JsonSerializable(typeof(RegionCodes))]
 internal partial class ResultJson : JsonSerializerContext;

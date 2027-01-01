@@ -7,10 +7,12 @@
 在应用的项目目录中安装 [NuGet 包](https://www.nuget.org/packages/CnAddressParser)。
 
 ```bash
-dotnet add package CnAddressParser --version 0.2.3
+dotnet add package CnAddressParser --version 0.3.0
 ```
 
 从 0.2.1 起，同一个包提供 `netcoreapp3.1`、`net6.0`、`net8.0` 和 `net10.0` 程序集。NuGet 会按应用的目标框架自动选择。已有的 .NET Core 3.1 和 .NET 6 应用可以继续用原来的 SDK，无需修改 `TargetFramework`。这两个运行时均已[结束微软官方支持](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)，新项目建议使用 .NET 10。
+
+0.3.0 新增 [`GetRegionCodes(year)`](#按年份查询行政区划代码)，支持按 1981 至 2025 年的年末区划表查询省、市、区县三级代码。历史索引在首次查表时加载，原有解析结果保持不变。
 
 0.2.3 减少了区划匹配的内存分配，解析结果与 0.2.2 一致。
 
@@ -56,6 +58,24 @@ class Program
 
 “朝阳区建国路1号”只能确定区名，省、市和代码留空。“朝阳区望京街道”能根据街道补出北京市。配送功能区和补充地名不分配代码。繁体输入只做常用字映射，姓名和详细地址尽量保留原字形。请先把多笔订单拆成独立记录，解析结果不能用于验证地址存在或号码有效。
 
+## 按年份查询行政区划代码
+
+调用 `result.GetRegionCodes(year)` 或 `AddressParser.GetRegionCodes(result, year)` 查询 1981 至 2025 年的年末区划表。省略年份时查 2025 年，超出范围抛出 `ArgumentOutOfRangeException`。
+
+```csharp
+var result = AddressParser.Parse("江苏南通崇川区幸福路1号");
+RegionCodes codes = result.GetRegionCodes(2019);
+Console.WriteLine($"{codes.ProvinceCode} {codes.CityCode} {codes.DistrictCode}");
+// 320000 320600 320602
+Console.WriteLine(result.GetRegionCodes().DistrictCode); // 320613
+
+// 也可以直接提供当年的规范全名。
+var former = new AddressResult("海南省", "", "通什市");
+Console.WriteLine(former.GetRegionCodes(1988).DistrictCode); // 460001
+```
+
+查询只按省、市、区县的全名和当年隶属关系匹配，不修改 `AdCode`，也不重新解析详细地址。直辖市的省、市同名时复用省级代码，省直辖县级单位的市代码留空。未匹配的层级返回空字符串，已匹配的上级仍会返回。JSON 字段为 `province_code`、`city_code` 和 `district_code`。
+
 ## 从源码构建
 
 以下命令在仓库的 `dotnet/` 目录执行。从源码构建使用 .NET 10 SDK，运行解决方案测试还需 .NET 8 运行时。首次还原构建和测试工具需要可用的 NuGet 源或本地缓存。
@@ -71,7 +91,7 @@ dotnet pack src/CnAddressParser -c Release -o artifacts/packages
 
 ```bash
 dotnet add reference /path/to/address-parser/dotnet/src/CnAddressParser/CnAddressParser.csproj
-dotnet add package CnAddressParser --version 0.2.3 --source /path/to/address-parser/dotnet/artifacts/packages
+dotnet add package CnAddressParser --version 0.3.0 --source /path/to/address-parser/dotnet/artifacts/packages
 ```
 
 ### 兼容性测试

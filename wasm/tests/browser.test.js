@@ -42,6 +42,55 @@ test("worker handles concurrent requests without main-thread initialization", ()
     assert.deepEqual(results, [[expected, empty], expected]);
   }));
 
+test("year-end codes use the recognized names in both the main thread and worker", () =>
+  inBrowser(async page => {
+    const results = await page.evaluate(async () => {
+      const { init, getRegionCodes, parse, createParserWorker } = await import("/dist/index.js");
+      const worker = createParserWorker();
+      try {
+        const former = await worker.getRegionCodes({ province: "海南省", district: "通什市" }, 1988);
+        await init();
+        const result = parse("江苏南通崇川区幸福路1号");
+        return [
+          former, getRegionCodes(result, 2019), await worker.getRegionCodes(result, 2019),
+          getRegionCodes(result), await worker.getRegionCodes(result), result.adcode,
+          getRegionCodes(parse("朝阳区")), await worker.getRegionCodes(parse("重庆市渝北区"), 2024),
+        ];
+      } finally {
+        worker.terminate();
+      }
+    });
+    const old = { province_code: "320000", city_code: "320600", district_code: "320602" };
+    const current = { ...old, district_code: "320613" };
+    assert.deepEqual(results, [
+      { province_code: "460000", city_code: "", district_code: "460001" },
+      old, old, current, current, "320613",
+      { province_code: "", city_code: "", district_code: "" },
+      { province_code: "500000", city_code: "500000", district_code: "500112" },
+    ]);
+  }));
+
+test("region code lookup rejects invalid records and unsupported years before crossing into wasm", () =>
+  inBrowser(async page => {
+    const errors = await page.evaluate(async () => {
+      const { getRegionCodes, createParserWorker } = await import("/dist/index.js");
+      const worker = createParserWorker();
+      try {
+        const capture = async fn => {
+          try { await fn(); } catch (error) { return error.name; }
+        };
+        return await Promise.all([
+          capture(() => getRegionCodes(null)), capture(() => worker.getRegionCodes({ city: 1 })),
+          capture(() => getRegionCodes({}, "2020")), capture(() => worker.getRegionCodes({}, 1980)),
+          capture(() => getRegionCodes({}, 2026)),
+        ]);
+      } finally {
+        worker.terminate();
+      }
+    });
+    assert.deepEqual(errors, ["TypeError", "TypeError", "TypeError", "RangeError", "RangeError"]);
+  }));
+
 test("invalid inputs and terminated requests fail explicitly", () =>
   inBrowser(async page => {
     const errors = await page.evaluate(async () => {

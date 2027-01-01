@@ -6,9 +6,9 @@
 
 | 实现 | 运行环境 | 接口与部署 |
 | --- | --- | --- |
-| [Python](python/README.md) | Python 3.10+，标准库即可 | `parse`、`parse_many`，支持 wheel、单文件 pyz 和可选的 [C++ 加速扩展](python/native/README.md) |
-| [.NET](dotnet/README.md) | .NET Core 3.1、.NET 6、8、10 | `AddressParser.Parse`、`AddressParser.ParseMany`，纯 C#，提供 [NuGet 包](https://www.nuget.org/packages/CnAddressParser)，.NET 8 和 10 支持 NativeAOT |
-| [WebAssembly](wasm/README.md) | 支持 WebAssembly 和 ES 模块的浏览器 | `init`、`parse`、`parseMany`，提供 TypeScript 声明、Web Worker 和 npm 包 |
+| [Python](python/README.md) | Python 3.10+，标准库即可 | `parse`、`parse_many`、`get_region_codes`，支持 wheel、单文件 pyz 和可选的 [C++ 加速扩展](python/native/README.md) |
+| [.NET](dotnet/README.md) | .NET Core 3.1、.NET 6、8、10 | `AddressParser.Parse`、`AddressParser.ParseMany`、`GetRegionCodes`，纯 C#，提供 [NuGet 包](https://www.nuget.org/packages/CnAddressParser)，.NET 8 和 10 支持 NativeAOT |
+| [WebAssembly](wasm/README.md) | 支持 WebAssembly 和 ES 模块的浏览器 | `init`、`parse`、`parseMany`、`getRegionCodes`，提供 TypeScript 声明、Web Worker 和 npm 包 |
 
 ## 快速开始
 
@@ -46,6 +46,22 @@ npm --prefix wasm run build
 python3 -m http.server 8000 --bind 127.0.0.1 --directory wasm
 ```
 
+## 按年份查询行政区划代码
+
+解析结果中的 `adcode` 仍按 2025 年表给出最深一级编码。需要分别获取省、市、区县的六位编码时，可将解析结果传给查表工具。三端共用 [1981–2025 年的 45 份年末快照](python/address_parser/data/SOURCES.md#区划代码的版本)，默认查 2025 年。
+
+```python
+from address_parser import get_region_codes, parse
+
+result = parse("江苏省南通市崇川区幸福路1号")
+print(get_region_codes(result, 2019))
+# {'province_code': '320000', 'city_code': '320600', 'district_code': '320602'}
+print(get_region_codes(result, 2020)["district_code"])  # 320613
+print(result["adcode"])  # 320613，原解析结果不变
+```
+
+工具按规范全名逐级匹配。重名未消歧、隶属关系不符或当年没有编码的层级留空，已确定的上级仍会返回。直辖市的省、市代码相同，省直辖县级单位的市代码留空。指定年份只影响查表，旧地名未被解析出来时可直接传入当年的省、市、区县全名。示例见 [Python](python/README.md#按年份查询行政区划代码)、[.NET](dotnet/README.md#按年份查询行政区划代码) 和 [WebAssembly](wasm/README.md#按年份查询行政区划代码)。
+
 ## 仓库结构
 
 ```text
@@ -67,6 +83,7 @@ wasm/
   tests/                   浏览器测试和 Python 对照
 tools/
   check_parity.py          Python 和 .NET 的逐字段比较
+  build_region_codes.py    从历年区划表重建编码索引
 ```
 
 原 Python 项目的源码、测试、打包和训练命令现在都在 `python/` 下执行。包名和 Python 导入方式保持不变。从仓库根目录安装可用 `python3 -m pip install ./python`，需要原生加速时追加 `./python/native`。

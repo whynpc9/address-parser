@@ -111,6 +111,25 @@ for item in parse_many(["北京朝阳区建国路1号", "朝阳区建国路1号"
 | `postcode` | 带邮编标签或独立出现的六位数字。 |
 | `adcode` | 已定位的最深一级六位区划代码。无法唯一定位、功能区和补充地名留空。 |
 
+### 按年份查询行政区划代码
+
+`get_region_codes(result, year=2025)` 按[年末区划表](address_parser/data/SOURCES.md#区划代码的版本)返回省、市、区县三级六位编码。可查询 1981 至 2025 年，超出范围抛出 `ValueError`，年份须为整数。
+
+```python
+from address_parser import get_region_codes, parse
+
+result = parse("江苏南通崇川区幸福路1号")
+print(get_region_codes(result, 2019))
+# {'province_code': '320000', 'city_code': '320600', 'district_code': '320602'}
+print(get_region_codes(result)["district_code"])  # 320613
+
+# 已有规范全名时可以直接查表，省直辖县级单位可省略 city。
+print(get_region_codes({"province": "海南省", "district": "通什市"}, 1988))
+# {'province_code': '460000', 'city_code': '', 'district_code': '460001'}
+```
+
+查询只读取 `province`、`city`、`district`，不会改写原结果或重新解析详细地址。使用当年的规范全名逐级匹配，直辖市的省、市同名时返回同一个代码。无法确定的层级留空，例如“苏州工业园区”只返回江苏省和苏州市的代码。旧区划拆分或改隶后，需要按目标年份提供相应的地名和隶属关系。
+
 ### 适用边界
 
 - 一条输入对应一位收件人、一个地址。多个同类号码优先选择有电话标签的号码，同等条件取首个。批量订单需要先分条。

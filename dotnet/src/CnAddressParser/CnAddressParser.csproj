@@ -6,8 +6,8 @@
     <LangVersion>14.0</LangVersion>
     <IsAotCompatible Condition="'$(TargetFramework)' == 'net8.0' or '$(TargetFramework)' == 'net10.0'">true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>离线解析中文收件地址、联系人、电话、邮编及行政区划代码。纯 C#，内置 CRF 模型和区划表。</Description>
-    <PackageReleaseNotes>减少 .NET 8 和 10 上区划匹配的内存分配。解析结果、公开接口和目标框架保持不变。</PackageReleaseNotes>
+    <Description>离线解析中文收件地址、联系人、电话和邮编，按年份查询省、市、区县行政区划代码。纯 C#，内置 CRF 模型和 1981 至 2025 年区划表。</Description>
+    <PackageReleaseNotes>新增 GetRegionCodes(year)，可按 1981 至 2025 年的年末区划表查询省、市、区县三级六位代码。默认查 2025 年，原有解析结果和 AdCode 保持不变。</PackageReleaseNotes>
     <Authors>whynpc9</Authors>
     <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
     <PackageTags>chinese;address;parser;中文地址;地址解析;CRF;NativeAOT</PackageTags>
@@ -17,7 +17,7 @@
     <ParserData>../../../python/address_parser/data</ParserData>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="$(ParserData)/*.txt;$(ParserData)/lexicon.json;$(ParserData)/crf.json.gz"
+    <EmbeddedResource Include="$(ParserData)/*.txt;$(ParserData)/lexicon.json;$(ParserData)/*.gz"
                       Link="Data/%(Filename)%(Extension)" LogicalName="CnAddressParser.Data.%(Filename)%(Extension)" />
     <None Include="$(ParserData)/SOURCES.md" Link="Data/SOURCES.md" Pack="true" PackagePath="/" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
