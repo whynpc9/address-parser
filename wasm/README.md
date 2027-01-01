@@ -4,14 +4,31 @@
 
 ## 本地运行
 
-以下命令在仓库的 `wasm/` 目录执行。构建需要 .NET 10 SDK、Node.js 20+ 和 npm，首次还原需要 NuGet 源或本地缓存。默认构建无需安装 `wasm-tools` 或 npm 开发依赖。
+以下命令在仓库的 `wasm/` 目录执行。构建需要 .NET 10 SDK、Node.js 20+ 和 npm，首次还原需要 NuGet 源或本地缓存。默认使用 AOT 编译，需先安装一次 `wasm-tools` 工作负载。SDK 装在系统目录时，安装命令可能需要管理员权限。构建无需安装 npm 开发依赖。
 
 ```bash
+dotnet workload install wasm-tools
 npm run build
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
 打开 [浏览器示例](http://127.0.0.1:8000/examples/)。也可以用已有静态服务器托管 `dist/` 和 `examples/`。请使用 HTTP 或 HTTPS 加载模块，直接双击 HTML 文件会受到浏览器的本地文件限制。
+
+### AOT 与解释执行
+
+AOT 构建解析更快，下载体积更大，构建时间也更长。下表在 i9-14900KF 的 Chromium 中测得，资源从本机加载，耗时不含网络下载。批量解析使用 8,174 条对照样本。
+
+| 项目 | 解释执行 | AOT |
+| --- | ---: | ---: |
+| 批量解析，每条 | 约 180 µs | 约 38 µs |
+| 加载后首条地址 | 约 250 ms | 约 63 ms |
+| `_framework/` 的 gzip 体积 | 2.1 MB | 3.2 MB |
+
+解释执行一列为未安装 `wasm-tools` 时的构建。更看重下载体积时，可关闭 AOT，此时不要求安装 `wasm-tools`。若已安装，构建会进一步裁剪运行时，gzip 体积约为 1.5 MB。
+
+```bash
+npm run build -- -p:RunAOTCompilation=false
+```
 
 ## JavaScript 和 TypeScript
 
