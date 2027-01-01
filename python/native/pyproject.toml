@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cn-address-parser-native"
-version = "0.2.0"
+version = "0.2.1"
 description = "Optional x86 and ARM acceleration for cn-address-parser"
 readme = "README.md"
 license-files = ["LICENSE.pybind11"]

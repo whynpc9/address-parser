@@ -15,7 +15,7 @@
 
 ## 模型训练
 
-随包的 `crf.json.gz` 是字符级条件随机场的量化权重。训练代码将区划表与随机生成的门牌、楼栋、姓名和字段顺序组合为 100,000 条带标签序列，并从以下来源增加词汇多样性。电话和邮编在训练期间用占位符表示。
+随包的 `crf.json.gz` 是字符级条件随机场的量化权重。训练代码将区划表与随机生成的门牌、楼栋、姓名和字段顺序组合为 100,000 条带标签序列，并从以下来源增加词汇多样性。其中 94,000 条为常规组合，另 6,000 条用于区分商户、楼盘、投递点与联系人，包含省略姓名或电话的输入。电话和邮编在训练期间用占位符表示。相邻地名的上下级关系来自随包区划表，导出权重时对不完整的姓名标签序列施加负分。
 
 - [CheezOne, Synthetic PII dataset](https://huggingface.co/datasets/CheezOne/pii-synthetic-chinese-japanese-korean-english/tree/6aaac27b845637b231b5025b7869d1464aa6ea02)，[Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)。从 `train_rule_zh.jsonl` 的合成标注中抽取并去重，得到 34,274 个姓名和 160 个街道名。
 - [Marouane Yassine 与 David Beauchemin, Structured Multinational Address Data, 2026](https://huggingface.co/datasets/deepparse/worldwide-addresses/tree/aa0c4ad133ae7fcd53e98f86aad8909edd3e6d5f)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。该数据集整理自 [libpostal](https://github.com/openvenues/libpostal)。从 `cn/chunk-0.parquet` 保留标为中文的记录，拼接、筛选并去重 `StreetName` 字段，得到 2,109 个街道名。

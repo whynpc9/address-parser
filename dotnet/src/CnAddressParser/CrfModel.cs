@@ -10,14 +10,14 @@ internal sealed class CrfModel
     internal static readonly CrfModel Default = new(ParserData.LoadWeights());
 
     private const string Alphabet = "^$sdafuhx" + Tokens.Markers;
-    private const int Before = 18, After = 19;
+    private const int Before = 18, After = 19, Child = 20, Parent = 26;
     private readonly record struct Glyph(Scores Current, Scores Left, Scores Right);
 
     private readonly Dictionary<char, Glyph> _glyphs = [];
     private readonly Scores[,,] _center = new Scores[Alphabet.Length, Alphabet.Length, Alphabet.Length];
     private readonly Scores[,] _left = new Scores[Alphabet.Length, Alphabet.Length];
     private readonly Scores[,] _right = new Scores[Alphabet.Length, Alphabet.Length];
-    private readonly Scores[] _geo = new Scores[20];
+    private readonly Scores[] _geo = new Scores[32];
     private readonly Scores[] _phone = new Scores[5], _edge = new Scores[5],
         _place = new Scores[5], _surname = new Scores[5];
     private readonly Scores _family, _compound, _title;
@@ -83,6 +83,10 @@ internal sealed class CrfModel
                     _geo[index++] = Get(string.Concat(form, level, part));
         _geo[Before] = Get("before");
         _geo[After] = Get("after");
+        index = Child;
+        foreach (string key in new[] { "childP", "childC", "parentC", "parentD" })
+            foreach (char part in "BIE")
+                _geo[index++] = Get(key + part);
     }
 
     private static char Kind(char c)
@@ -151,9 +155,17 @@ internal sealed class CrfModel
         }
     }
 
-    private void AddRegions(List<Hit>?[] hits, Span<Scores> rows)
+    private static void Mark(Span<uint> masks, int start, int end, int feature)
     {
-        // One bit per (full/alias, level, beginning/interior/end), plus before/after.
+        masks[start] |= 1u << feature;
+        for (int i = start + 1; i < end - 1; i++)
+            masks[i] |= 1u << (feature + 1);
+        masks[end - 1] |= 1u << (feature + 2);
+    }
+
+    private void AddRegions(string text, List<Hit>?[] hits, Span<Scores> rows)
+    {
+        // Bits 0..19 describe local hits, 20..31 describe compatible neighbours.
         // Overlaps and homonyms must not add the same feature twice.
         Span<uint> masks = rows.Length <= 256 ? stackalloc uint[rows.Length] : new uint[rows.Length];
         masks.Clear();
@@ -163,12 +175,19 @@ internal sealed class CrfModel
             foreach (var (start, end, area, full) in group)
             {
                 int feature = (full ? 0 : 9) + 3 * "PCD".IndexOf(area.Level);
-                masks[start] |= 1u << feature;
-                for (int i = start + 1; i < end - 1; i++)
-                    masks[i] |= 1u << (feature + 1);
-                masks[end - 1] |= 1u << (feature + 2);
+                Mark(masks, start, end, feature);
                 if (start > 0) masks[start - 1] |= 1u << Before;
                 if (end < rows.Length) masks[end] |= 1u << After;
+                if (area.Level == 'D') continue;
+                int next = end;
+                while (next < text.Length && Tokens.Separators.Contains(text[next])) next++;
+                if (hits[next] is not { } children) continue;
+                foreach (Hit child in children)
+                {
+                    if (!RegionResolver.Related(area, child.Area)) continue;
+                    Mark(masks, start, end, area.Level == 'P' ? Child : Child + 3);
+                    Mark(masks, next, child.End, child.Area.Level == 'C' ? Parent : Parent + 3);
+                }
             }
         }
         for (int i = 0; i < rows.Length; i++)
@@ -184,7 +203,7 @@ internal sealed class CrfModel
         Span<char> kinds = text.Length <= 256 ? stackalloc char[text.Length + 4] : new char[text.Length + 4];
         AddContext(text, kinds, rows);
         AddNames(text, kinds[2..^2], hits, rows);
-        AddRegions(hits, rows);
+        AddRegions(text, hits, rows);
         return Viterbi.Decode(rows, _transitions);
     }
 }

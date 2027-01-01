@@ -13,7 +13,7 @@ from torch import nn
 from address_parser.model import MODEL_PATH, TAGS, features
 from address_parser.regions import matches
 
-from .samples import samples
+from .samples import training_samples
 
 
 def encode(examples, device):
@@ -82,7 +82,19 @@ class CRF(nn.Module):
             return (tensor.detach() * 100).round().int().cpu().tolist()
 
         emissions = dict(zip(vocab, quantize(self.weights.weight[1:])))
-        weights = {"tags": TAGS, "emissions": emissions, "transitions": quantize(self.transitions)}
+        transitions = quantize(self.transitions)
+        # Penalize incomplete BI*E spans in the exported integer model. This
+        # keeps the same Viterbi implementation and tie handling on every CPU.
+        penalty = -4000
+        for i, tag in enumerate(TAGS):
+            for j, following in enumerate(TAGS):
+                if (tag in "BI") != (following in "IE"):
+                    transitions[i][j] = penalty
+            if tag in "BI" and ">$" in emissions:
+                emissions[">$"][i] = penalty
+            if tag in "IE" and "<^" in emissions:
+                emissions["<^"][i] = penalty
+        weights = {"tags": TAGS, "emissions": emissions, "transitions": transitions}
         data = json.dumps(weights, ensure_ascii=False, separators=(",", ":")).encode()
         path.write_bytes(gzip.compress(data, mtime=0))
         print(f"Saved {path} ({path.stat().st_size} bytes)")
@@ -104,7 +116,7 @@ def main():
     torch.set_num_threads(4)
     rng = random.Random(args.seed)
     print("Training device:", args.device, flush=True)
-    examples = samples(args.samples, args.seed, not args.synthetic_only)
+    examples = training_samples(args.samples, args.seed, not args.synthetic_only)
     data, width, remap, vocab = encode(examples, args.device)
     batches = pack(data, width, remap, args.batch_size)
     del data

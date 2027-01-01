@@ -15,6 +15,34 @@ from training.package import build
 
 
 class ModelTest(unittest.TestCase):
+    def test_related_neighbours_only(self):
+        def links(text):
+            return [
+                [key for key in row if key.startswith(("parent", "child"))]
+                for row in features(text, matches(text))
+            ]
+
+        rows = links("广东 / 深圳南山区")
+        self.assertIn("childPB", rows[0])
+        self.assertIn("parentCB", rows[5])
+        self.assertIn("childCB", rows[5])
+        self.assertIn("parentDB", rows[7])
+        for row in rows:
+            self.assertEqual(len(row), len(set(row)))
+        for text in ("广东杭州", "广东" + NUMBER + "深圳"):
+            self.assertFalse(any(links(text)))
+
+    def test_name_transition_penalties(self):
+        weights, transitions = _weights()
+        for i, tag in enumerate(TAGS):
+            for j, following in enumerate(TAGS):
+                if (tag in "BI") != (following in "IE"):
+                    self.assertLessEqual(transitions[i][j], -4000)
+            if tag in "BI":
+                self.assertLessEqual(weights[">$"][i], -4000)
+            if tag in "IE":
+                self.assertLessEqual(weights["<^"][i], -4000)
+
     def test_viterbi_finds_global_maximum(self):
         weights, transitions = _weights()
         for text in ("北京", "李娜" + NUMBER, "深圳市", "文三路"):

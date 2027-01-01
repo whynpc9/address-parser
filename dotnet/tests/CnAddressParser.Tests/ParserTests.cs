@@ -29,6 +29,8 @@ public sealed class ParserTests
     }
 
     [Theory]
+    [InlineData("北京海淀花园路8号", "北京市", "北京市", "海淀区", "花园路8号", "110108")]
+    [InlineData("安徽/黄山/黄山/人和街道8号", "安徽省", "黄山市", "黄山区", "人和街道8号", "341003")]
     [InlineData("海淀区上地十街10号", "北京市", "北京市", "海淀区", "上地十街10号", "110108")]
     [InlineData("\u001c广东省\u001d深圳市\u001e南山区\u001f科技园1号\u001c", "广东省", "深圳市", "南山区", "科技园1号", "440305")]
     [InlineData("朝阳区建国路1号", "", "", "朝阳区", "建国路1号", "")]
@@ -66,6 +68,8 @@ public sealed class ParserTests
     }
 
     [Theory]
+    [InlineData("南京支路5号")]
+    [InlineData("南山工业区中山支路15号")]
     [InlineData("南京东路123号")]
     [InlineData("中山路5号")]
     [InlineData("北京大学")]
@@ -74,6 +78,33 @@ public sealed class ParserTests
     [InlineData("光明路1号A栋123456室")]
     public void LeavesStreetAndMerchantNamesInDetail(string text) =>
         Assert.Equal(new AddressResult(Detail: text), AddressParser.Parse(text));
+
+    [Theory]
+    [InlineData("王家面馆")]
+    [InlineData("陈记烧腊")]
+    [InlineData("丰巢柜")]
+    [InlineData("老刘车行")]
+    [InlineData("赵家大院")]
+    [InlineData("恒通商行")]
+    public void PhoneAfterBusinessDoesNotImplyContact(string place) =>
+        Assert.Equal(new AddressResult("广东省", "深圳市", "南山区", "学府路1号" + place,
+            Mobile: "13800138000", AdCode: "440305"),
+            AddressParser.Parse($"深圳市南山区学府路1号{place}13800138000"));
+
+    [Fact]
+    public void ContactsAfterPlacesAndBeforeReceiptMarkers()
+    {
+        Assert.Equal(new AddressResult("浙江省", "杭州市", "西湖区", "文三路38号吴氏茶庄", "马娟红", "13800138000", AdCode: "330106"),
+            AddressParser.Parse("浙江省杭州市西湖区文三路38号吴氏茶庄马娟红13800138000"));
+        Assert.Equal(new AddressResult("广东省", "深圳市", "南山区", "幸福小区", "张三", AdCode: "440305"),
+            AddressParser.Parse("深圳市南山区幸福小区张三"));
+        Assert.Equal(new AddressResult("上海市", "上海市", "浦东新区", "海天苑", "欧阳小雨", AdCode: "310115"),
+            AddressParser.Parse("上海市浦东新区海天苑欧阳小雨"));
+        Assert.Equal(new AddressResult("广东省", "深圳市", "南山区", "学府路1号", "王小明", AdCode: "440305"),
+            AddressParser.Parse("王小明收广东省深圳市南山区学府路1号"));
+        Assert.Equal(new AddressResult(Name: "王小明", Mobile: "13800138000"), AddressParser.Parse("收件人王小明收|13800138000"));
+        Assert.Equal(new AddressResult(Name: "李丰收", Mobile: "13800138000"), AddressParser.Parse("收件人李丰收 手机13800138000"));
+    }
 
     [Fact]
     public void ContactBoundariesAndSpelling()

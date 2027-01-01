@@ -367,6 +367,73 @@ class AddressTest(unittest.TestCase):
                     adcode="330105",
                 )
 
+    def test_place_and_contact_boundaries(self):
+        for detail in ("王家面馆", "陈记烧腊", "丰巢柜", "老刘车行", "赵家大院", "恒通商行"):
+            with self.subTest(detail=detail):
+                self.check(
+                    f"深圳市南山区学府路1号{detail}13800138000",
+                    "广东省",
+                    "深圳市",
+                    "南山区",
+                    "学府路1号" + detail,
+                    mobile="13800138000",
+                    adcode="440305",
+                )
+        self.check(
+            "浙江省杭州市西湖区文三路38号吴氏茶庄马娟红13800138000",
+            "浙江省",
+            "杭州市",
+            "西湖区",
+            "文三路38号吴氏茶庄",
+            "马娟红",
+            "13800138000",
+            adcode="330106",
+        )
+        self.check(
+            "深圳市南山区幸福小区张三",
+            "广东省",
+            "深圳市",
+            "南山区",
+            "幸福小区",
+            "张三",
+            adcode="440305",
+        )
+        self.check(
+            "上海市浦东新区海天苑欧阳小雨",
+            "上海市",
+            "上海市",
+            "浦东新区",
+            "海天苑",
+            "欧阳小雨",
+            adcode="310115",
+        )
+
+    def test_receipt_boundaries(self):
+        self.check("收件人王小明收|13800138000", name="王小明", mobile="13800138000")
+        self.check("收件人李丰收 手机13800138000", name="李丰收", mobile="13800138000")
+        self.check(
+            "王小明收广东省深圳市南山区学府路1号",
+            "广东省",
+            "深圳市",
+            "南山区",
+            "学府路1号",
+            "王小明",
+            adcode="440305",
+        )
+
+    def test_short_place_or_street(self):
+        self.check("南京支路5号", detail="南京支路5号")
+        self.check("南山工业区中山支路15号", detail="南山工业区中山支路15号")
+        self.check("北京海淀花园路8号", "北京市", "北京市", "海淀区", "花园路8号", adcode="110108")
+        self.check(
+            "安徽/黄山/黄山/人和街道8号",
+            "安徽省",
+            "黄山市",
+            "黄山区",
+            "人和街道8号",
+            adcode="341003",
+        )
+
     def test_api_contract(self):
         for s in ("", " ", "\n\t", "\u200b", "地址："):
             self.check(s)

@@ -5,7 +5,7 @@ import json
 from functools import cache
 
 from ._resources import DATA, LEXICON
-from .regions import Hit
+from .regions import Hit, _related
 from .text import MARKERS, NUMBER, SEPARATORS, TEL
 
 # Province, city, district, detail, beginning/interior/end of a name, other.
@@ -78,17 +78,32 @@ def features(text: str, hits: dict[int, list[Hit]]) -> list[list[str]]:
                 continue
             rows[start].append(cue + str(end - start))
             rows[end - 1].append("surname" + str(end - start))
+
+    def mark(start, end, key):
+        # Homonyms and overlapping spellings can supply the same observation.
+        for i in range(start, end):
+            feature = key + ("B" if i == start else "E" if i == end - 1 else "I")
+            if feature not in rows[i]:
+                rows[i].append(feature)
+
     for group in hits.values():
         for start, end, area, full in group:
-            key = ("g" if full else "a") + area.level
-            for i in range(start, end):
-                f = key + ("B" if i == start else "E" if i == end - 1 else "I")
-                if f not in rows[i]:
-                    rows[i].append(f)
+            mark(start, end, ("g" if full else "a") + area.level)
             if start and "before" not in rows[start - 1]:
                 rows[start - 1].append("before")
             if end < len(text) and "after" not in rows[end]:
                 rows[end].append("after")
+            if area.level == "D":
+                continue
+            # A compatible neighbour helps disambiguate short forms such as
+            # 安徽/黄山/黄山. Field markers must break the chain.
+            j = end
+            while j < len(text) and text[j] in SEPARATORS:
+                j += 1
+            for child in hits.get(j, ()):
+                if _related(area, child.area):
+                    mark(start, end, "child" + area.level)
+                    mark(j, child.end, "parent" + child.area.level)
     return rows
 
 

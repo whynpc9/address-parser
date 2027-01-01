@@ -64,7 +64,7 @@ python3 -m address_parser --zh '张三 13800138000 上海浦东新区世纪大�
 
 ```bash
 python3 -m pip install --no-index --only-binary=:all: --find-links=dist \
-  cn-address-parser==0.2.0 cn-address-parser-native==0.2.0
+  cn-address-parser==0.2.1 cn-address-parser-native==0.2.1
 ```
 
 | 后端 | 自动选择条件 |
@@ -84,7 +84,7 @@ python3 -m training.benchmark --compare --regions --count 10707
 
 ## Python 接口
 
-可以从源码目录直接导入，也可以用 `python3 -m pip install .` 安装。离线环境可从构建好的 wheel 安装，命令为 `python3 -m pip install --no-index dist/cn_address_parser-0.2.0-py3-none-any.whl`。安装后提供 `cn-address` 命令。
+可以从源码目录直接导入，也可以用 `python3 -m pip install .` 安装。离线环境可从构建好的 wheel 安装，命令为 `python3 -m pip install --no-index dist/cn_address_parser-0.2.1-py3-none-any.whl`。安装后提供 `cn-address` 命令。
 
 ```python
 from address_parser import parse, parse_many
@@ -121,9 +121,9 @@ for item in parse_many(["北京朝阳区建国路1号", "朝阳区建国路1号"
 
 ## 模型与训练数据
 
-字符级线性链条件随机场（CRF）对省、市、区县、详细地址、姓名起止和其他内容进行序列标注。模型使用字形、上下文、姓名及地名特征。推理时用整数权重和 Viterbi 算法解码，再结合行政隶属关系消歧。手机号、座机与邮编由格式规则单独解析。
+字符级线性链条件随机场（CRF）对省、市、区县、详细地址、姓名起止和其他内容进行序列标注。模型使用字形、上下文、姓名、地名及相邻区划的隶属关系。导出时对不完整的姓名标签序列施加负分。推理时用整数权重和 Viterbi 算法解码，再结合行政隶属关系消歧。手机号、座机与邮编由格式规则单独解析。
 
-本次在 RTX 4090 上用 PyTorch 训练 100,000 条随机组合的标注序列，共 10 轮，随机种子为 `20261229`。训练序列以占位符表示电话和邮编。导出物为 gzip 压缩的整数 JSON 权重，约 85 KiB。推理过程无需 PyTorch 或 CUDA。
+本次在 RTX 4090 上用 PyTorch 训练 100,000 条随机组合的标注序列，共 10 轮，随机种子为 `20261229`。其中 6,000 条专门覆盖商户、楼盘、投递点与姓名的边界，包含无联系人样本。训练序列以占位符表示电话和邮编。导出物为 gzip 压缩的整数 JSON 权重，约 85 KiB。推理过程无需 PyTorch 或 CUDA。
 
 | Hugging Face 数据 | 用途 |
 | --- | --- |
@@ -150,6 +150,7 @@ python3 -m training.evaluate
 # 可选，重训会更新 address_parser/data/crf.json.gz
 python3 -m pip install '.[train]'
 python3 -m training.fetch train
+python3 -m training.evaluate_model
 python3 -m training.train --device cuda
 python3 -m training.package
 ```
@@ -172,7 +173,18 @@ python3 -m training.package
 
 本地回归还逐一检查 3,569 条规范区划路径、无第三方包的单文件运行方式和解码结果。安装扩展后，额外比较各可用后端的地名候选、标签、同分决策与超长记录回退。
 
-### CPU 性能
+### 模型和后处理的分项评测
+
+运行 `python3 -m training.evaluate_model` 需要训练词库和 PyArrow。它使用固定种子 `20270102` 和原有生成器构造 50,000 条开发样本，不加入新增的 6% 困难样本。下表按出错的记录条数计，同一条可能在多列计错。
+
+| 权重和解析规则 | 整串标签 | 区划标签 | 姓名范围 | 后处理后姓名或区划范围 |
+| --- | ---: | ---: | ---: | ---: |
+| 旧版（247e9de） | 784 | 750 | 43 | 2,787 |
+| 本版 | 214 | 195 | 29 | 836 |
+
+前三列直接检查模型解码输出，姓名范围按完整的 `BI*E` 片段计算。末列检查区划消歧与联系人筛选后的字符范围。这些样本与训练共用生成器和词库，使用电话、邮编和字段占位符，不检查原文预处理、区划补全和号码提取。不能据此推算真实订单准确率。
+
+### CPU 性能（0.2.0 历史数据）
 
 使用 `python3 -m training.benchmark --compare --regions --count 10707`，按 3,569 条区划路径生成带姓名、手机、门牌的合成地址，每轮遍历三次。每个后端在独立进程中运行，表中各项取五轮中位数。热调用按完整的 `parse()` 计时，不含导入、磁盘读写或 JSON 序列化。首次调用包含后端选择、加载模型和构建索引。
 

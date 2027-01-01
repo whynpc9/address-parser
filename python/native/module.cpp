@@ -4,6 +4,7 @@
 #include <pybind11/stl.h>
 
 #include <limits>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -12,7 +13,8 @@
 
 namespace py = pybind11;
 using Words = std::unordered_set<Text>;
-using Spellings = std::vector<std::pair<Text, unsigned>>;
+using Affiliations = std::vector<std::array<unsigned, 3>>;  // level, province id, city id
+using Spellings = std::vector<std::tuple<Text, unsigned, Affiliations>>;
 using Spans = std::vector<std::pair<size_t, size_t>>;
 
 namespace {
@@ -30,6 +32,7 @@ struct Word {
 struct Marks {
     unsigned place[3]{};  // beginning, inside, end
     bool before = false, after = false;
+    size_t first = 0;  // first span starting here, valid when place[0] is set
 };
 
 class Engine {
@@ -38,10 +41,12 @@ class Engine {
     Weights sparse;
     crf::Matrix transitions;
     std::unordered_map<uint64_t, std::vector<Word>> index;
+    std::vector<Affiliations> affiliations;
+    std::vector<size_t> lengths;
     Words compounds, titles;
     std::unordered_map<char32_t, char32_t> kinds;
     std::unordered_set<char32_t> surnames;
-    Text boundaries, phone;
+    Text boundaries, phone, separators;
 
     char32_t kind(char32_t c) const {
         auto it = kinds.find(c);
@@ -61,12 +66,35 @@ class Engine {
             for (const auto &word : it->second) {
                 size_t end = i + word.spelling.size();
                 if (end > text.size() || text.compare(i, end - i, word.spelling)) continue;
+                if (!marks[i].place[0]) marks[i].first = spans.size();
                 spans.emplace_back(i, word.id);
                 marks[i].place[0] |= word.mask;
                 for (size_t j = i + 1; j + 1 < end; ++j) marks[j].place[1] |= word.mask;
                 marks[end - 1].place[2] |= word.mask;
                 if (i) marks[i - 1].before = true;
                 if (end < text.size()) marks[end].after = true;
+            }
+        }
+        // Bits 6..9 encode a compatible child (P/C) or parent (C/D).
+        auto mark = [&](size_t start, size_t end, unsigned bit) {
+            marks[start].place[0] |= 1u << bit;
+            for (size_t k = start + 1; k + 1 < end; ++k) marks[k].place[1] |= 1u << bit;
+            marks[end - 1].place[2] |= 1u << bit;
+        };
+        for (const auto &[start, id] : spans) {
+            size_t end = start + lengths[id], j = end;
+            while (j < text.size() && separators.find(text[j]) != Text::npos) ++j;
+            if (j == text.size() || !marks[j].place[0]) continue;
+            for (size_t k = marks[j].first; k < spans.size() && spans[k].first == j; ++k) {
+                auto child = spans[k].second;
+                for (auto [level, province, city] : affiliations[id]) {
+                    for (auto [next, p, c] : affiliations[child]) {
+                        if (province == p && level < next && (level == 0 || city == c)) {
+                            mark(start, end, 6 + level);
+                            mark(j, j + lengths[child], 7 + next);
+                        }
+                    }
+                }
             }
         }
         return spans;
@@ -121,7 +149,10 @@ class Engine {
             for (int part = 0; part < 3; ++part) {
                 unsigned mask = mark.place[part];
                 for (int bit = 0; mask; mask >>= 1, ++bit) {
-                    if (mask & 1)
+                    if (!(mask & 1)) continue;
+                    if (bit >= 6)
+                        add(row, Text(bit < 8 ? U"child" : U"parent") + U"PCCD"[bit - 6] + U"BIE"[part]);
+                    else
                         add(row, {bit < 3 ? U'g' : U'a', U"PCD"[bit % 3], U"BIE"[part]});
                 }
             }
@@ -135,7 +166,8 @@ public:
            Words compound_names, Words title_names, const std::unordered_map<std::string, Text> &sets)
         : step(crf::select(backend)), transitions(t),
           compounds(std::move(compound_names)), titles(std::move(title_names)),
-          boundaries(sets.at("markers") + sets.at("separators")), phone(sets.at("phone")) {
+          boundaries(sets.at("markers") + sets.at("separators")), phone(sets.at("phone")),
+          separators(sets.at("separators")) {
         if (!step) throw std::invalid_argument("CPU backend unavailable: " + backend);
         for (const auto c : sets.at("surnames")) {
             kinds[c] = U'f';
@@ -146,7 +178,11 @@ public:
         for (const auto c : sets.at("markers")) kinds[c] = c;
 
         for (size_t i = 0; i < places.size(); ++i) {
-            const auto &[spelling, mask] = places[i];
+            const auto &[spelling, mask, areas] = places[i];
+            for (auto area : areas)
+                if (area[0] > 2) throw std::invalid_argument("Invalid place level");
+            affiliations.push_back(areas);
+            lengths.push_back(spelling.size());
             if (spelling.size() < 2 || !mask || mask >= 64)
                 throw std::invalid_argument("Invalid place entry");
             index[prefix(spelling, 0)].push_back({spelling, i, mask});
@@ -156,7 +192,7 @@ public:
                 return a.spelling.size() > b.spelling.size();
             });
 
-        // Per position: 10 context + 3 name + 6 boundaries + 20 gazetteer
+        // Per position: 10 context + 3 name + 6 boundaries + 32 gazetteer
         // features at most and one transition. Bound the entire path, not
         // just one step, using the actual loaded model.
         int64_t peak = 1;
@@ -171,7 +207,7 @@ public:
                 sparse.emplace(key, scores);
         }
         for (const auto &row : transitions) measure(row);
-        max_length = std::numeric_limits<int32_t>::max() / (40 * peak);
+        max_length = std::numeric_limits<int32_t>::max() / (52 * peak);
         if (max_length) context.compile(w, sets.at("markers"));
     }
 
@@ -190,7 +226,7 @@ public:
 }  // namespace
 
 PYBIND11_MODULE(_cn_address_native, m) {
-    m.attr("API_VERSION") = 1;
+    m.attr("API_VERSION") = 2;
     m.attr("TAGS") = crf::tags;
     m.def("backends", [] {
         std::vector<std::string> names;

@@ -122,7 +122,7 @@ def _towns():
 
 # An abbreviation inside a street or POI must stay in the detail, e.g. 中山路.
 _ROAD = re.compile(
-    r"(?:[东西南北中一二三四五六七八九十0-9]?(?:大道|大街|路|街|巷|胡同|弄)|"
+    r"(?:[东西南北中一二三四五六七八九十0-9]?(?:大道|大街|支路|路|街|巷|胡同|弄)|"
     r"镇|乡|村|社区|小区|花园|大学|学院|小学|中学|医院|大厦|广场|机场|公园|大桥|"
     r"(?:理工|交通|科技|财经|工业|电子科技|师范|农业|邮电|外国语)大学)"
 )
@@ -169,10 +169,17 @@ def resolve(text: str, tags: str, hits: dict[int, list[Hit]]) -> Region:
                 score += 3
         # Short district names are useful after a parent, risky in isolation.
         boundary = not i or text[i - 1] in SEPARATORS + ADDRESS or tags[i - 1] == "E"
-        strong = supported or (boundary and _ADDRESS_BODY.match(text, end))
+        # Generic address-body matches also occur inside POIs (南山工业区).
+        # Keep the fallback for omitted district suffixes before real streets.
+        local = text.startswith(("工业区", "开发区"), end) or text.startswith("族乡", end + 1)
+        strong = supported or (boundary and not local and _ADDRESS_BODY.match(text, end))
         if not full and i == 0 and end == len(text) and votes[0] not in "BI":
             strong = True
-        valid = full or town or (not _ROAD.match(text, end) and (depth > 0 or strong))
+        # A road name may itself start with 花园, as in 北京海淀花园路.
+        nested = (
+            depth and supported and text.startswith(("花园路", "花园街", "花园镇", "花园村"), end)
+        )
+        valid = full or town or nested or (not _ROAD.match(text, end) and (depth > 0 or strong))
         if valid:
             # Across districts the character tagger can recognize a region, but
             # it cannot reliably distinguish homonyms such as 朝阳(市/区/县).

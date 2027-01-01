@@ -263,3 +263,65 @@ def samples(count: int, seed: int, use_hf: bool):
         rng.shuffle(pieces)
         sep = choose(("", "", "", "", " ", " ", ",", ";", "\n", "|", "-"))
         yield sep.join(x for x, _ in pieces), ("O" * len(sep)).join(y for _, y in pieces)
+
+
+def training_samples(count: int, seed: int, use_hf: bool):
+    """Reserve 6% for boundaries that resemble both contacts and businesses."""
+    extra = count * 6 // 100
+    yield from samples(count - extra, seed, use_hf)
+    rng = random.Random(seed + 1)
+    pick = rng.choice
+    districts = [a for a in areas() if a.district and a.city and a.code]
+    places = sorted({s for a in areas() for s in aliases(a.name) if len(s) == 2})
+    for _ in range(extra):
+        area = pick(districts)
+        city = area.city if area.province != area.city else ""
+        prefix = area.province + city + area.district
+        tags = "P" * len(area.province) + "C" * len(city) + "D" * len(area.district)
+        street = pick(ROOTS) + pick(("街", "路", "大道")) + str(rng.randint(1, 999)) + "号"
+        family = pick(SURNAMES[:100])
+        shop = (
+            family
+            + pick("家氏记")
+            + pick(
+                (
+                    "卤菜",
+                    "饺子",
+                    "烧烤",
+                    "汽修",
+                    "烟酒",
+                    "火锅",
+                    "快餐",
+                    "米粉",
+                    "炒菜",
+                    "诊所",
+                    "点心",
+                    "糕饼",
+                    "眼科",
+                    "童装",
+                    "蛋糕",
+                    "茶馆",
+                    "水果",
+                    "面包房",
+                )
+            )
+        )
+        stop = pick(("快递柜", "门岗", "门卫室", "自取柜", "快递点", "前台", "保安处", "收件处"))
+        block = (
+            pick(("金", "华", "龙", "万", "绿", "中"))
+            + pick(ROOTS)
+            + pick(("府", "城", "苑", "湾", "公馆", "花园"))
+        )
+        detail = street + pick((shop, stop, block, "", ""))
+        given = "".join(rng.choices("沅熙昕汐珺洛恺玟澜颖姝皓予珏珊璇钦岚锦辰骁辰言宁", k=2))
+        name = pick(SURNAMES[:100]) + pick((given, pick(places)))
+        if rng.random() < 0.2:
+            name = pick(COMPOUNDS) + given
+        if rng.random() < 0.5:
+            name = ""
+        phone = NUMBER if rng.random() < 0.75 else ""
+        name_tags = "B" + "I" * (len(name) - 2) + "E" if name else ""
+        yield (
+            prefix + detail + name + phone,
+            tags + "A" * len(detail) + name_tags + "O" * len(phone),
+        )

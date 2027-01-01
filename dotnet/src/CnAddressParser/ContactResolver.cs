@@ -11,7 +11,7 @@ internal static partial class ContactResolver
     private const string LatinNamePattern = @"^[A-Za-z]{1,32}(?:[ .'-][A-Za-z]{1,32}){0,3}";
     private const string SpacedNamePattern = @"^[㐀-鿿] [㐀-鿿]{1,2}(?![㐀-鿿])";
     private const string MiddleDotPattern = @"(?<![㐀-鿿])[㐀-鿿]{1,8}[·•][㐀-鿿]{1,8}(?![㐀-鿿])";
-    private const string ReceiptPattern = @"^\s*(?:\((?:收|先生|女士|小姐)\)|收(?=$|[\s,;]|\uE004))";
+    private const string ReceiptPattern = @"^\s*(?:\((?:收|先生|女士|小姐)\)|收(?=$|[\s,，;；:：、|/\\。=【】\[\]\-\uE000-\uE005]))";
     private const string IsolatedPattern = @"(?:(?<![㐀-鿿])|(?<=[号栋室层座楼幢]))(?=([㐀-鿿*]{2,4})(?![㐀-鿿]))";
     private const string NameTagsPattern = "BI*E";
 
@@ -71,7 +71,8 @@ internal static partial class ContactResolver
 #endif
     }
 
-    internal static int ReceiptLength(string text, int start) => PrefixLength(Receipt(), text, start, text.Length - start);
+    internal static int ReceiptLength(string text, int start, int regionStart) =>
+        PrefixLength(Receipt(), text, start, (start < regionStart ? regionStart : text.Length) - start);
 
     internal static bool IsSpacedName(string text, int start, int length) =>
         length > 0 && PrefixLength(SpacedName(), text, start, length) == length;
@@ -81,8 +82,13 @@ internal static partial class ContactResolver
         if (value.StartsWith("管委", StringComparison.Ordinal) || value.StartsWith("管理", StringComparison.Ordinal)
             || value is "中国" or "中国大陆")
             return true;
+        return EndsWithPlace(value);
+    }
+
+    private static bool EndsWithPlace(ReadOnlySpan<char> value, int minLength = 1)
+    {
         foreach (string suffix in ParserData.Words.PlaceEndings)
-            if (value.EndsWith(suffix, StringComparison.Ordinal))
+            if (suffix.Length >= minLength && value.EndsWith(suffix, StringComparison.Ordinal))
                 return true;
         return false;
     }
@@ -113,6 +119,9 @@ internal static partial class ContactResolver
                 length = PrefixLength(Person(), text, start, field.Length);
             if (length == 0)
                 continue;
+            if (length >= 2 && field[length - 1] == '收' && field[length - 2] != '丰'
+                && tags[start + length - 2] == 'E' && tags[start + length - 1] == 'O')
+                length--;
             int endTag = tags.AsSpan(start, length).IndexOf('E');
             if (length > 4 && endTag >= 0 && !field[..length].Contains('·'))
                 length = endTag + 1;
@@ -127,7 +136,14 @@ internal static partial class ContactResolver
             candidates[(group.Index, group.Index + group.Length)] = 0;
         }
         foreach (var match in NameTags().EnumerateMatches(tags))
-            candidates[(match.Index, match.Index + match.Length)] = 3;
+        {
+            int start = match.Index;
+            // A business suffix can overlap the first tag, e.g. 茶庄 + 马小明.
+            if (match.Length >= 3 && ParserData.Words.Surnames.Contains(text[start + 1])
+                && EndsWithPlace(text.AsSpan(0, start + 1), 2))
+                start++;
+            candidates[(start, match.Index + match.Length)] = 3;
+        }
         foreach (var match in MiddleDot().EnumerateMatches(text))
             candidates[(match.Index, match.Index + match.Length)] = 3;
 
@@ -146,7 +162,7 @@ internal static partial class ContactResolver
             bool dotted = value.Contains('·');
             if (value.Length > 4 && !dotted && !title)
                 continue;
-            bool signed = ReceiptLength(text, end) > 0;
+            bool signed = ReceiptLength(text, end, region.Start) > 0;
             if (end < text.Length && !Boundaries.Contains(text[end]) && end != region.Start && !signed)
                 continue;
 
@@ -156,10 +172,17 @@ internal static partial class ContactResolver
             bool phone = NearPhone(text, start, end);
             if (evidence == 0 && !(family && (phone || signed)))
                 continue;
+            // Keep the short name fallback after a room number, but avoid
+            // promoting an address to a contact solely because a phone follows.
+            if (evidence == 0 && !signed && !title && tags.AsSpan(start, value.Length).Count('A') == value.Length
+                && (value.Length >= 4 || (value.Length == 3 && "苑湾城里府".Contains(value[^1]))))
+                continue;
             if (!(family || title || phone || signed || dotted) || !(family || isolated || title || dotted))
                 continue;
             if (!isolated && !(phone || signed || title || CharUnicodeInfo.GetDigitValue(text[start - 1]) >= 0 ||
-                "号栋室层座楼幢".Contains(text[start - 1])))
+                "号栋室层座楼幢".Contains(text[start - 1]) ||
+                (evidence > 0 && family && tags[start - 1] == 'A' &&
+                    ("苑城湾府巷".Contains(text[start - 1]) || EndsWithPlace(text.AsSpan(0, start))))))
                 continue;
 
             int score = evidence + (phone ? 6 : 0) + (signed ? 5 : 0) + (isolated ? 3 : 0)

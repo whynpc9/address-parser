@@ -14,7 +14,7 @@ def _extension():
         import _cn_address_native as extension
     except (ImportError, OSError):
         return None
-    if getattr(extension, "API_VERSION", None) == 1 and getattr(extension, "TAGS", None) == TAGS:
+    if getattr(extension, "API_VERSION", None) == 2 and getattr(extension, "TAGS", None) == TAGS:
         return extension
     return None
 
@@ -49,12 +49,17 @@ def _native(name):
     # and their order in Python for the shared hierarchy/ambiguity resolver.
     spellings = []
     entries = []
+    ids = {}
     for word, areas in _index()[0].items():
         options = [(area, word == area.name) for area in areas]
         mask = 0
+        affiliations = []
         for area, full in options:
+            province = ids.setdefault(area.province, len(ids))
+            city = ids.setdefault(area.city, len(ids))
+            affiliations.append(("PCD".index(area.level), province, city))
             mask |= 1 << ("PCD".index(area.level) + (0 if full else 3))
-        spellings.append((word, mask))
+        spellings.append((word, mask, affiliations))
         entries.append((len(word), options))
     engine = _extension().Engine(
         name,

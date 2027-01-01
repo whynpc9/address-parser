@@ -14,7 +14,10 @@ public sealed class ModelTests
     [InlineData("李娜 13800138000 深圳市南山区科苑路8号", "BEOOOCCCDDDAAAAA")]
     [InlineData("張三 臺北市大安區信義路三段2號", "BEOCCCDDDAAAAAAA")]
     [InlineData("张朝阳\0中山路²１０号𠮷野家", "BIEOAAAAAAAAAA")]
-    [InlineData("🌟王小明 📱13800138000 𠮷野家上海市浦东新区世纪大道100号", "BIEOOOPPPPPPDDDDAAAAAAAA")]
+    [InlineData("🌟王小明 📱13800138000 𠮷野家上海市浦东新区世纪大道100号", "BIEOOODDDPPPDDDDAAAAAAAA")]
+    [InlineData("安徽/黄山/黄山/人和街道8号", "PPOCCODDOAAAAAA")]
+    [InlineData("北京海淀花园路8号", "PPDDAAAAA")]
+    [InlineData("深圳市南山区幸福小区张三", "CCCDDDAAAABE")]
     [InlineData("", "")]
     public void MatchesReferenceTags(string address, string expected)
     {

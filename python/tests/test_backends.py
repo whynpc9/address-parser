@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from address_parser import available_backends, backends, get_backend
@@ -37,6 +38,13 @@ class DispatchTest(unittest.TestCase):
             run = self.query(name)
             self.assertNotEqual(run.returncode, 0)
             self.assertIn("无法使用推理后端", run.stderr)
+
+    def test_old_extension_cannot_ignore_hierarchy_features(self):
+        legacy = SimpleNamespace(API_VERSION=1, TAGS="PCDABIEO")
+        backends._extension.cache_clear()
+        self.addCleanup(backends._extension.cache_clear)
+        with patch.dict(sys.modules, {"_cn_address_native": legacy}):
+            self.assertEqual(available_backends(), ("python",))
 
     def test_missing_extension(self):
         get_backend.cache_clear()
@@ -75,6 +83,10 @@ class NativeParityTest(unittest.TestCase):
             "",
             "王",
             "朝阳区",
+            "安徽/黄山/黄山/人和街道8号",
+            "广东 / 深圳南山区",
+            "广东杭州",
+            "广东13800138000深圳",
             "北京市北京朝阳区望京街道",
             "张朝阳\0中山路²１０号𠮷野家",
             "aA³۹ß\ud800",
@@ -94,7 +106,7 @@ class NativeParityTest(unittest.TestCase):
 
     def test_score_limit_falls_back_without_truncation(self):
         # Simulate large weights so the safe int32 length is only one character.
-        weights = {"b": [50_000_000] * 8}
+        weights = {"b": [40_000_000] * 8}
         with patch.object(backends, "_weights", return_value=(weights, [[0] * 8] * 8)):
             run = backends._native("generic")
         text = "深圳市南山区科苑路15号"

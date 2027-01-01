@@ -75,7 +75,7 @@ public static partial class AddressParser
         if (ContactResolver.IsSpacedName(name, 0, name.Length))
             name = name.Replace(" ", "");
         if (name.Length > 0)
-            end += ContactResolver.ReceiptLength(input.Text, end);
+            end += ContactResolver.ReceiptLength(input.Text, end, region.Start);
 
         // Mask the selected spans in the original script. Spaces prevent tokens
         // on opposite sides of a removed field from being accidentally joined.
